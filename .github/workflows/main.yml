@@ -33,17 +33,10 @@ jobs:
             mingw-w64-ucrt-x86_64-sdl2-net
             zip
 
-      - name: Check build tools
-        run: |
-          which gcc
-          which make
-          gcc --version
-          make --version
-
       # The Makefile is in src/, not the repository root.
       - name: Build
         run: |
-          make -C src EXE=.exe
+          make fg-haptic -C src EXE=.exe
 
       - name: Prepare release directory
         run: |
