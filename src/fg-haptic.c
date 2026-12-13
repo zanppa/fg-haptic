@@ -32,7 +32,7 @@
 #define READ_TIMEOUT	30	// 30 secs, timeout when reading telnet data (should be long)
 #define CONN_TIMEOUT	30	// 30 seconds, timeout when connecting the telnet connection
 #define DISCONNECT_TIMEOUT	5	// After 5 seconds of no data (after valid data) consider fgfs closed (ms)
-#define AXES		3	// Maximum axes supported
+#define AXES		2	// Maximum axes supported
 
 #define CONST_X		0
 #define CONST_Y		1
