@@ -45,11 +45,6 @@ jobs:
 
           PACKAGE="$TEMP_DIR/package/fg-haptic"
 
-          echo "=== Copying SDL DLLs ==="
-          cp -v /ucrt64/bin/SDL2.dll "$PACKAGE/"
-          cp -v /ucrt64/bin/SDL3.dll "$PACKAGE/"
-          cp /ucrt64/bin/libiconv-2.dll "$PACKAGE/"
-
           mkdir -p "$PACKAGE"
 
           # Copy repository contents, excluding development files.
@@ -68,6 +63,7 @@ jobs:
           # Add SDL runtime DLLs.
           cp /ucrt64/bin/SDL2.dll "$PACKAGE/"
           cp /ucrt64/bin/SDL3.dll "$PACKAGE/"
+          cp /ucrt64/bin/libiconv-2.dll "$PACKAGE/"
 
           # Add MinGW runtime dependencies if present.
           for dll in \
