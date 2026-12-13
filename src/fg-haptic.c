@@ -51,6 +51,8 @@
 #define MODE_ALTERNATE	1
 const char axes[AXES] = { 'x', 'y', 'z' };
 
+#define EFFECT_LEN_INFINITE 30000 // TODO: Just for debuging, not long enough
+
 //void init_sockaddr(struct sockaddr_in *name, const char *hostname, unsigned port);
 TCPsocket fgfsconnect(const Uint32 host, const Uint16 port);
 UDPsocket fgfs_udp_reader(const Uint16 port);
@@ -561,7 +563,7 @@ void create_effects(void)
 		if (devices[i].supported & SDL_HAPTIC_SPRING && devices[i].stick_gain > 0.001 && devices[i].stick_mode == MODE_NORMAL) {
 			printf("\tSpring effect\n");
 			devices[i].effect[SPRING].type = SDL_HAPTIC_SPRING;
-			devices[i].effect[SPRING].condition.length = SDL_HAPTIC_INFINITY;
+			devices[i].effect[SPRING].condition.length = EFFECT_LEN_INFINITE;
 
 			for(int j = 0; j < AXES; j++) {
 				devices[i].effect[SPRING].condition.left_sat[j] = 0xFFFF;
@@ -588,7 +590,7 @@ void create_effects(void)
 			devices[i].effect[STICK_SHAKER].periodic.direction.dir[0] = devices[i].shaker_dir;
 			devices[i].effect[STICK_SHAKER].periodic.direction.dir[1] = 0;
 			devices[i].effect[STICK_SHAKER].periodic.direction.dir[2] = 0;
-			devices[i].effect[STICK_SHAKER].periodic.length = SDL_HAPTIC_INFINITY;
+			devices[i].effect[STICK_SHAKER].periodic.length = EFFECT_LEN_INFINITE;
 			devices[i].effect[STICK_SHAKER].periodic.period = devices[i].shaker_period;
 			devices[i].effect[STICK_SHAKER].periodic.magnitude = 32767 * devices[i].shaker_gain;
 			devices[i].effect[STICK_SHAKER].periodic.attack_length = 300;	// 0.3 sec fade in
@@ -610,7 +612,7 @@ void create_effects(void)
 			devices[i].effect[GROUND_NOTCH].periodic.direction.dir[0] = 0;
 			devices[i].effect[GROUND_NOTCH].periodic.direction.dir[1] = 0;
 			devices[i].effect[GROUND_NOTCH].periodic.direction.dir[2] = 0;
-			devices[i].effect[GROUND_NOTCH].periodic.length = SDL_HAPTIC_INFINITY;
+			devices[i].effect[GROUND_NOTCH].periodic.length = EFFECT_LEN_INFINITE;
 			devices[i].effect[GROUND_NOTCH].periodic.delay = 0;
 			devices[i].effect[GROUND_NOTCH].periodic.period = 1000;	// Temporary placeholder 1 s
 			devices[i].effect[GROUND_NOTCH].periodic.magnitude = (int)(devices[i].rumble_gain * 32767);
@@ -636,7 +638,7 @@ void create_effects(void)
 			devices[i].effect[CONST_X].constant.direction.dir[0] = 1;
 			devices[i].effect[CONST_X].constant.direction.dir[1] = 0;
 			devices[i].effect[CONST_X].constant.direction.dir[2] = 0;
-			devices[i].effect[CONST_X].constant.length = SDL_HAPTIC_INFINITY;
+			devices[i].effect[CONST_X].constant.length = EFFECT_LEN_INFINITE;
 			devices[i].effect[CONST_X].constant.level = 0x7000;
 
 			devices[i].effectId[CONST_X] = SDL_HapticNewEffect(devices[i].device, &devices[i].effect[CONST_X]);
@@ -654,7 +656,7 @@ void create_effects(void)
 			devices[i].effect[CONST_Y].constant.direction.dir[0] = 0;
 			devices[i].effect[CONST_Y].constant.direction.dir[1] = -1;
 			devices[i].effect[CONST_Y].constant.direction.dir[2] = 0;
-			devices[i].effect[CONST_Y].constant.length = SDL_HAPTIC_INFINITY;
+			devices[i].effect[CONST_Y].constant.length = EFFECT_LEN_INFINITE;
 			devices[i].effect[CONST_Y].constant.level = 0x7000;
 
 			devices[i].effectId[CONST_Y] = SDL_HapticNewEffect(devices[i].device, &devices[i].effect[CONST_Y]);
@@ -672,7 +674,7 @@ void create_effects(void)
 			devices[i].effect[CONST_Z].constant.direction.dir[0] = 0;
 			devices[i].effect[CONST_Z].constant.direction.dir[1] = 0;
 			devices[i].effect[CONST_Z].constant.direction.dir[2] = 1;	// Up?
-			devices[i].effect[CONST_Z].constant.length = SDL_HAPTIC_INFINITY;
+			devices[i].effect[CONST_Z].constant.length = EFFECT_LEN_INFINITE;
 			devices[i].effect[CONST_Z].constant.level = 0x1000;
 
 			devices[i].effectId[CONST_Z] = SDL_HapticNewEffect(devices[i].device, &devices[i].effect[CONST_Z]);
@@ -688,7 +690,7 @@ void create_effects(void)
 		if (devices[i].supported & SDL_HAPTIC_FRICTION && devices[i].friction > 0.001) {
 			printf("\tFriction effect\n");
 			devices[i].effect[FRICTION].type = SDL_HAPTIC_FRICTION;
-			devices[i].effect[FRICTION].condition.length = SDL_HAPTIC_INFINITY;
+			devices[i].effect[FRICTION].condition.length = EFFECT_LEN_INFINITE;
 
 			for(int j = 0; j < AXES; j++) {
 				devices[i].effect[FRICTION].condition.left_sat[j] = 0xFFFF;
@@ -710,7 +712,7 @@ void create_effects(void)
 		if (devices[i].supported & SDL_HAPTIC_DAMPER && devices[i].damping > 0.001) {
 			printf("\tDamping effect\n");
 			devices[i].effect[DAMPING].type = SDL_HAPTIC_DAMPER;
-			devices[i].effect[DAMPING].condition.length = SDL_HAPTIC_INFINITY;
+			devices[i].effect[DAMPING].condition.length = EFFECT_LEN_INFINITE;
 
 			for(int j = 0; j < AXES; j++) {
 				devices[i].effect[DAMPING].condition.left_sat[j] = 0xFFFF;
