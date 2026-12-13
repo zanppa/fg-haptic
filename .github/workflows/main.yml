@@ -47,6 +47,9 @@ jobs:
 
           mkdir -p "$PACKAGE"
 
+          # Create bin directory
+          mkdir -p "$PACKAGE/bin"
+
           # Copy repository contents, excluding development files.
           tar \
             --exclude='./.git' \
@@ -58,11 +61,11 @@ jobs:
             -cf - -C "$WORKSPACE" . | tar -xf - -C "$PACKAGE"
 
           # Add the compiled executable.
-          cp "$WORKSPACE"/src/*.exe "$PACKAGE/"
+          cp "$WORKSPACE"/src/*.exe "$PACKAGE/bin/"
 
           # Add SDL runtime DLLs.
-          cp /ucrt64/bin/SDL2.dll "$PACKAGE/"
-          cp /ucrt64/bin/SDL3.dll "$PACKAGE/"
+          cp /ucrt64/bin/SDL2.dll "$PACKAGE/bin/"
+          cp /ucrt64/bin/SDL3.dll "$PACKAGE/bin/"
           cp /ucrt64/bin/libiconv-2.dll "$PACKAGE/"
 
           # Add MinGW runtime dependencies if present.
@@ -72,7 +75,7 @@ jobs:
             libstdc++-6.dll
           do
             if [ -f "/ucrt64/bin/$dll" ]; then
-              cp "/ucrt64/bin/$dll" "$PACKAGE/"
+              cp "/ucrt64/bin/$dll" "$PACKAGE/bin/"
             fi
           done
 
