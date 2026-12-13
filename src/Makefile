@@ -1,33 +1,48 @@
-# Makefile to build the SDL tests
+# Makefile to build the FG-haptic executable
 
-srcdir  = .
+srcdir = .
+EXE ?=
 
-# Parameters tosupport different library versions
-EXE	= 
+PKGS = sdl2 SDL2_net
 
-PKGS	= sdl2 SDL2_net
+CC = gcc
+CFLAGS = -O2 -Wall -std=c99 \
+         $(shell pkg-config --cflags $(PKGS))
 
-# Compiler parameters etc
-CC      = gcc
-CFLAGS  = -g -O2 -Wall -std=c99 $(foreach pkg,$(PKGS),$(shell pkg-config --cflags $(pkg)))
-DEFS	= -D_POSIX_C_SOURCE
-LIBS	= -L/usr/local/lib -Wl,-rpath,/usr/local/lib -lm $(foreach pkg,$(PKGS),$(shell pkg-config --libs $(pkg)))
+DEFS = -D_POSIX_C_SOURCE
+
+ifeq ($(OS),Windows_NT)
+	# Windows: statically link SDL2_net, dynamically link SDL2.
+    CFLAGS += $(shell pkg-config --cflags sdl2-compat)
+
+    LIBS = -Wl,-Bstatic -lSDL2_net -Wl,-Bdynamic \
+           $(shell pkg-config --libs sdl2-compat) \
+           -lws2_32 -lm -static-libgcc
+
+else
+	# Linux: use system-installed libraries.
+    CFLAGS += $(shell pkg-config --cflags sdl2 SDL2_net)
+
+    LIBS = $(shell pkg-config --libs sdl2 SDL2_net) \
+           -L/usr/local/lib -Wl,-rpath,/usr/local/lib -lm
+
+endif
 
 TARGETS = \
-	fg-haptic$(EXE) \
-	test-haptic$(EXE) \
-	js-send$(EXE)
+    fg-haptic$(EXE) \
+    test-haptic$(EXE) \
+    js-send$(EXE)
 
 all: $(TARGETS)
 
 fg-haptic$(EXE): $(srcdir)/fg-haptic.c
-	$(CC) -o $@ $? $(DEFS) $(CFLAGS) $(LIBS)
+	$(CC) -o $@ $< $(DEFS) $(CFLAGS) $(LIBS)
 
 test-haptic$(EXE): $(srcdir)/tools/test-haptic.c
-	$(CC) -o $@ $? $(DEFS) $(CFLAGS) $(LIBS)
+	$(CC) -o $@ $< $(DEFS) $(CFLAGS) $(LIBS)
 
 js-send$(EXE): $(srcdir)/tools/js-send.c
-	$(CC) -o $@ $? $(DEFS) $(CFLAGS) $(LIBS)
+	$(CC) -o $@ $< $(DEFS) $(CFLAGS) $(LIBS)
 
 clean:
 	rm -f $(TARGETS)
@@ -36,3 +51,5 @@ distclean: clean
 	rm -f Makefile
 	rm -f config.status config.cache config.log
 	rm -rf $(srcdir)/autom4te*
+
+.PHONY: all clean distclean
