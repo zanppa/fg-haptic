@@ -30,7 +30,7 @@ endif
 
 ifeq ($(OS),Windows_NT)
 TARGETS = \
-	fg-haptic$(EXE) \
+	fg-haptic$(EXE)
 else
 TARGETS = \
     fg-haptic$(EXE) \
