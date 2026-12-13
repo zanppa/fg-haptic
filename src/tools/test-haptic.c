@@ -9,7 +9,11 @@
 
 #include <stdbool.h>		/* bool */
 #include <math.h>
-#include <sys/poll.h>
+#ifdef _WIN32
+    #include <poll.h>
+#else
+    #include <sys/poll.h>
+#endif
 
 /* From fgfsclient */
 #include <errno.h>
