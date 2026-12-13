@@ -566,8 +566,8 @@ void create_effects(void)
 			devices[i].effect[SPRING].condition.length = EFFECT_LEN_INFINITE;
 
 			for(int j = 0; j < AXES; j++) {
-				devices[i].effect[SPRING].condition.left_sat[j] = 0xFFFF;
-				devices[i].effect[SPRING].condition.right_sat[j] = 0xFFFF;
+				devices[i].effect[SPRING].condition.left_sat[j] = 9000;
+				devices[i].effect[SPRING].condition.right_sat[j] = 9000;
 				devices[i].effect[SPRING].condition.left_coeff[j] = 0;
 				devices[i].effect[SPRING].condition.right_coeff[j] = 0;
 				devices[i].effect[SPRING].condition.deadband[j] = 0;
@@ -592,7 +592,7 @@ void create_effects(void)
 			devices[i].effect[STICK_SHAKER].periodic.direction.dir[2] = 0;
 			devices[i].effect[STICK_SHAKER].periodic.length = EFFECT_LEN_INFINITE;
 			devices[i].effect[STICK_SHAKER].periodic.period = devices[i].shaker_period;
-			devices[i].effect[STICK_SHAKER].periodic.magnitude = 32767 * devices[i].shaker_gain;
+			devices[i].effect[STICK_SHAKER].periodic.magnitude = 9000 * devices[i].shaker_gain;
 			devices[i].effect[STICK_SHAKER].periodic.attack_length = 300;	// 0.3 sec fade in
 			devices[i].effect[STICK_SHAKER].periodic.fade_length = 300;	// 0.3 sec fade out
 
@@ -615,7 +615,7 @@ void create_effects(void)
 			devices[i].effect[GROUND_NOTCH].periodic.length = EFFECT_LEN_INFINITE;
 			devices[i].effect[GROUND_NOTCH].periodic.delay = 0;
 			devices[i].effect[GROUND_NOTCH].periodic.period = 1000;	// Temporary placeholder 1 s
-			devices[i].effect[GROUND_NOTCH].periodic.magnitude = (int)(devices[i].rumble_gain * 32767);
+			devices[i].effect[GROUND_NOTCH].periodic.magnitude = (int)(devices[i].rumble_gain * 9000);
 			devices[i].effect[GROUND_NOTCH].periodic.offset = devices[i].effect[GROUND_NOTCH].periodic.magnitude / 2;
 			devices[i].effect[GROUND_NOTCH].periodic.phase = 0;
 			devices[i].effect[GROUND_NOTCH].periodic.attack_length = 0;
@@ -715,10 +715,10 @@ void create_effects(void)
 			devices[i].effect[DAMPING].condition.length = EFFECT_LEN_INFINITE;
 
 			for(int j = 0; j < AXES; j++) {
-				devices[i].effect[DAMPING].condition.left_sat[j] = 0xFFFF;
-				devices[i].effect[DAMPING].condition.right_sat[j] = 0xFFFF;
-				devices[i].effect[DAMPING].condition.left_coeff[j] = 32760 * devices[i].damping;
-				devices[i].effect[DAMPING].condition.right_coeff[j] = 32760 * devices[i].damping;
+				devices[i].effect[DAMPING].condition.left_sat[j] = 9000;
+				devices[i].effect[DAMPING].condition.right_sat[j] = 9000;
+				devices[i].effect[DAMPING].condition.left_coeff[j] = 9000 * devices[i].damping;
+				devices[i].effect[DAMPING].condition.right_coeff[j] = 9000 * devices[i].damping;
 				devices[i].effect[DAMPING].condition.deadband[j] = 0;
 				devices[i].effect[DAMPING].condition.center[j] = 0;
 			}
