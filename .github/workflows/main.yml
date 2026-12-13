@@ -40,29 +40,32 @@ jobs:
 
       - name: Prepare release directory
         run: |
-          PACKAGE="$RUNNER_TEMP/package/fg-addon"
+          # Convert Windows paths to MSYS2-compatible paths.
+          WORKSPACE="$(cygpath -u "$GITHUB_WORKSPACE")"
+          TEMP_DIR="$(cygpath -u "$RUNNER_TEMP")"
+
+          PACKAGE="$TEMP_DIR/package/fg-haptic"
 
           mkdir -p "$PACKAGE"
 
-          # Copy repository contents, excluding Git metadata
-          # and GitHub workflow configuration.
+          # Copy repository contents, excluding development files.
           tar \
-            --exclude='.git' \
-            --exclude='.github' \
+            --exclude='./.git' \
+            --exclude='./.github' \
             --exclude='./src' \
             --exclude='./scripts' \
             --exclude='./bin' \
             --exclude='TODO' \
-            -cf - . | tar -xf - -C "$PACKAGE"
+            -cf - -C "$WORKSPACE" . | tar -xf - -C "$PACKAGE"
 
-          # Put executables at the add-on root.
-          cp src/*.exe "$PACKAGE/"
+          # Add the compiled executable.
+          cp "$WORKSPACE"/src/*.exe "$PACKAGE/"
 
-          # SDL2-compat and its SDL3 backend.
+          # Add SDL runtime DLLs.
           cp /ucrt64/bin/SDL2.dll "$PACKAGE/"
           cp /ucrt64/bin/SDL3.dll "$PACKAGE/"
 
-          # Include common MinGW runtime dependencies if present.
+          # Add MinGW runtime dependencies if present.
           for dll in \
             libwinpthread-1.dll \
             libgcc_s_seh-1.dll \
@@ -73,15 +76,15 @@ jobs:
             fi
           done
 
-          # Create ZIP with exactly one top-level directory.
-          cd "$RUNNER_TEMP/package"
-          zip -r "$GITHUB_WORKSPACE/fg-addon-windows-x64.zip" fg-addon
+          # Create ZIP with fg-haptic as its root directory.
+          cd "$TEMP_DIR/package"
+          zip -r "$WORKSPACE/fg-haptic-windows-x64.zip" fg-haptic
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: fg-addon-windows-x64
-          path: fg-addon-windows-x64.zip
+          name: fg-haptic-windows-x64
+          path: fg-haptic-windows-x64.zip
           if-no-files-found: error
 
   release:
@@ -100,7 +103,7 @@ jobs:
       - name: Download Windows build
         uses: actions/download-artifact@v4
         with:
-          name: fg-addon-windows-x64
+          name: fg-haptic-windows-x64
           path: dist
 
       - name: Create or update GitHub Release
