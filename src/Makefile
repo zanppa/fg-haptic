@@ -17,7 +17,7 @@ ifeq ($(OS),Windows_NT)
 
     LIBS = -Wl,-Bstatic -lSDL2_net -Wl,-Bdynamic \
            $(shell pkg-config --libs sdl2-compat) \
-           -lws2_32 -lm -static-libgcc
+           -lws2_32 -liphlpapi -lm -static-libgcc
 
 else
 	# Linux: use system-installed libraries.
