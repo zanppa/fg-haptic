@@ -224,7 +224,7 @@ void init_haptic(void)
 			devices[i].stick_gain = 1.0;
 			devices[i].stick_mode = MODE_NORMAL;
 			devices[i].shaker_gain = 0.4;
-			devices[i].shaker_period = 100.0;
+			devices[i].shaker_period = 100;
 			devices[i].shaker_dir = 0;	// Default forwards-aft
 			devices[i].rumble_gain = 0.25;
 			devices[i].rumble_mode = MODE_NORMAL;
@@ -588,14 +588,14 @@ void create_effects(void)
 			printf("\tStick shaker\n");
 			devices[i].effect[STICK_SHAKER].type = SDL_HAPTIC_SINE;
 			devices[i].effect[STICK_SHAKER].periodic.direction.type = SDL_HAPTIC_POLAR;
-			devices[i].effect[STICK_SHAKER].periodic.direction.dir[0] = devices[i].shaker_dir;
+			devices[i].effect[STICK_SHAKER].periodic.direction.dir[0] = (unsigned int)devices[i].shaker_dir;
 			devices[i].effect[STICK_SHAKER].periodic.direction.dir[1] = 0;
 			devices[i].effect[STICK_SHAKER].periodic.direction.dir[2] = 0;
 			devices[i].effect[STICK_SHAKER].periodic.length = EFFECT_LEN_INFINITE;
-			devices[i].effect[STICK_SHAKER].periodic.period = devices[i].shaker_period;
-			devices[i].effect[STICK_SHAKER].periodic.magnitude = 9000 * devices[i].shaker_gain;
-			devices[i].effect[STICK_SHAKER].periodic.attack_length = 300;	// 0.3 sec fade in
-			devices[i].effect[STICK_SHAKER].periodic.fade_length = 300;	// 0.3 sec fade out
+			devices[i].effect[STICK_SHAKER].periodic.period = (unsigned int)devices[i].shaker_period;
+			devices[i].effect[STICK_SHAKER].periodic.magnitude = (unsigned int)(9000 * devices[i].shaker_gain);
+			devices[i].effect[STICK_SHAKER].periodic.attack_length = 0;
+			devices[i].effect[STICK_SHAKER].periodic.fade_length = 0;
 
 			devices[i].effectId[STICK_SHAKER] = SDL_HapticNewEffect(devices[i].device, &devices[i].effect[STICK_SHAKER]);
 			if (devices[i].effectId[STICK_SHAKER] < 0) {
@@ -617,7 +617,7 @@ void create_effects(void)
 			devices[i].effect[GROUND_NOTCH].periodic.delay = 0;
 			devices[i].effect[GROUND_NOTCH].periodic.period = 1000;	// Temporary placeholder 1 s
 			devices[i].effect[GROUND_NOTCH].periodic.magnitude = (int)(devices[i].rumble_gain * 9000);
-			devices[i].effect[GROUND_NOTCH].periodic.offset = devices[i].effect[GROUND_NOTCH].periodic.magnitude / 2;
+			devices[i].effect[GROUND_NOTCH].periodic.offset = (unsigned int)devices[i].effect[GROUND_NOTCH].periodic.magnitude / 2;
 			devices[i].effect[GROUND_NOTCH].periodic.phase = 0;
 			devices[i].effect[GROUND_NOTCH].periodic.attack_length = 0;
 			devices[i].effect[GROUND_NOTCH].periodic.attack_level = 0;
@@ -696,8 +696,8 @@ void create_effects(void)
 			for(int j = 0; j < devices[i].axes; j++) {
 				devices[i].effect[FRICTION].condition.left_sat[j] = 9000;
 				devices[i].effect[FRICTION].condition.right_sat[j] = 9000;
-				devices[i].effect[FRICTION].condition.left_coeff[j] = 9000 * devices[i].friction;
-				devices[i].effect[FRICTION].condition.right_coeff[j] = 9000 * devices[i].friction;
+				devices[i].effect[FRICTION].condition.left_coeff[j] = (unsigned int)(9000 * devices[i].friction);
+				devices[i].effect[FRICTION].condition.right_coeff[j] = (unsigned int)(9000 * devices[i].friction);
 				devices[i].effect[FRICTION].condition.deadband[j] = 0;
 				devices[i].effect[FRICTION].condition.center[j] = 0;
 			}
@@ -718,8 +718,8 @@ void create_effects(void)
 			for(int j = 0; j < devices[i].axes; j++) {
 				devices[i].effect[DAMPING].condition.left_sat[j] = 9000;
 				devices[i].effect[DAMPING].condition.right_sat[j] = 9000;
-				devices[i].effect[DAMPING].condition.left_coeff[j] = 9000 * devices[i].damping;
-				devices[i].effect[DAMPING].condition.right_coeff[j] = 9000 * devices[i].damping;
+				devices[i].effect[DAMPING].condition.left_coeff[j] = (unsigned int)(9000 * devices[i].damping);
+				devices[i].effect[DAMPING].condition.right_coeff[j] = (unsigned int)(9000 * devices[i].damping);
 				devices[i].effect[DAMPING].condition.deadband[j] = 0;
 				devices[i].effect[DAMPING].condition.center[j] = 0;
 			}
