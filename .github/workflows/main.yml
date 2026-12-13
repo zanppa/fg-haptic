@@ -1,0 +1,111 @@
+
+name: Windows Build and Release
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Windows x64
+    runs-on: windows-latest
+
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-make
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-sdl2-compat
+            mingw-w64-ucrt-x86_64-sdl2-net
+            zip
+
+      # The Makefile is in src/, not the repository root.
+      - name: Build
+        run: |
+          make -C src EXE=.exe
+
+      - name: Prepare release directory
+        run: |
+          PACKAGE="$RUNNER_TEMP/package/fg-addon"
+
+          mkdir -p "$PACKAGE"
+
+          # Copy repository contents, excluding Git metadata
+          # and GitHub workflow configuration.
+          tar \
+            --exclude='.git' \
+            --exclude='.github' \
+            --exclude='./src' \
+            --exclude='./scripts' \
+            --exclude='./bin' \
+            --exclude='TODO' \
+            -cf - . | tar -xf - -C "$PACKAGE"
+
+          # Put executables at the add-on root.
+          cp src/*.exe "$PACKAGE/"
+
+          # SDL2-compat and its SDL3 backend.
+          cp /ucrt64/bin/SDL2.dll "$PACKAGE/"
+          cp /ucrt64/bin/SDL3.dll "$PACKAGE/"
+
+          # Include common MinGW runtime dependencies if present.
+          for dll in \
+            libwinpthread-1.dll \
+            libgcc_s_seh-1.dll \
+            libstdc++-6.dll
+          do
+            if [ -f "/ucrt64/bin/$dll" ]; then
+              cp "/ucrt64/bin/$dll" "$PACKAGE/"
+            fi
+          done
+
+          # Create ZIP with exactly one top-level directory.
+          cd "$RUNNER_TEMP/package"
+          zip -r "$GITHUB_WORKSPACE/fg-addon-windows-x64.zip" fg-addon
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fg-addon-windows-x64
+          path: fg-addon-windows-x64.zip
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+
+    # Only publish when the push was a tag.
+    if: startsWith(github.ref, 'refs/tags/')
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Windows build
+        uses: actions/download-artifact@v4
+        with:
+          name: fg-addon-windows-x64
+          path: dist
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          generate_release_notes: true
+          files: dist/fg-addon-windows-x64.zip
+          fail_on_unmatched_files: true
