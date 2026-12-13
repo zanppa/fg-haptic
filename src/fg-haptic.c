@@ -587,8 +587,8 @@ void create_effects(void)
 		if (devices[i].supported & SDL_HAPTIC_SINE && devices[i].shaker_gain > 0.001) {
 			printf("\tStick shaker\n");
 			devices[i].effect[STICK_SHAKER].type = SDL_HAPTIC_SINE;
-			devices[i].effect[STICK_SHAKER].periodic.direction.type = SDL_HAPTIC_POLAR;
-			devices[i].effect[STICK_SHAKER].periodic.direction.dir[0] = (unsigned int)devices[i].shaker_dir;
+			devices[i].effect[STICK_SHAKER].periodic.direction.type = SDL_HAPTIC_CARTESIAN;
+			devices[i].effect[STICK_SHAKER].periodic.direction.dir[0] = 1;
 			devices[i].effect[STICK_SHAKER].periodic.direction.dir[1] = 0;
 			devices[i].effect[STICK_SHAKER].periodic.direction.dir[2] = 0;
 			devices[i].effect[STICK_SHAKER].periodic.length = EFFECT_LEN_INFINITE;
@@ -609,8 +609,8 @@ void create_effects(void)
 		if (devices[i].supported & SDL_HAPTIC_SAWTOOTHDOWN && devices[i].rumble_gain > 0.001) {
 			printf("\tGround rumble\n");
 			devices[i].effect[GROUND_NOTCH].type = SDL_HAPTIC_SAWTOOTHDOWN;
-			devices[i].effect[GROUND_NOTCH].periodic.direction.type = SDL_HAPTIC_POLAR;
-			devices[i].effect[GROUND_NOTCH].periodic.direction.dir[0] = 0;
+			devices[i].effect[GROUND_NOTCH].periodic.direction.type = SDL_HAPTIC_CARTESIAN;
+			devices[i].effect[GROUND_NOTCH].periodic.direction.dir[0] = 1;
 			devices[i].effect[GROUND_NOTCH].periodic.direction.dir[1] = 0;
 			devices[i].effect[GROUND_NOTCH].periodic.direction.dir[2] = 0;
 			devices[i].effect[GROUND_NOTCH].periodic.length = EFFECT_LEN_INFINITE;
