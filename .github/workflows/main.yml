@@ -36,7 +36,7 @@ jobs:
       # The Makefile is in src/, not the repository root.
       - name: Build
         run: |
-          make fg-haptic -C src EXE=.exe
+          make -C src EXE=.exe
 
       - name: Prepare release directory
         run: |
