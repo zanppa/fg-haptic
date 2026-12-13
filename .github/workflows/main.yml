@@ -33,7 +33,17 @@ jobs:
             mingw-w64-ucrt-x86_64-sdl2-net
             zip
 
-      # The Makefile is in src/, not the repository root.
+      - name: Inspect SDL dependencies
+        run: |
+          echo "=== SDL2-compat ==="
+          ldd /ucrt64/bin/SDL2.dll
+
+          echo "=== SDL3 ==="
+          ldd /ucrt64/bin/SDL3.dll
+
+          echo "=== SDL2_net ==="
+          ldd /ucrt64/bin/SDL2_net.dll 2>/dev/null || true
+
       - name: Build
         run: |
           make -C src EXE=.exe
@@ -45,6 +55,13 @@ jobs:
           TEMP_DIR="$(cygpath -u "$RUNNER_TEMP")"
 
           PACKAGE="$TEMP_DIR/package/fg-haptic"
+
+          echo "=== SDL DLL versions ==="
+          ls -lh /ucrt64/bin/SDL2.dll /ucrt64/bin/SDL3.dll
+
+          echo "=== Copying SDL DLLs ==="
+          cp -v /ucrt64/bin/SDL2.dll "$PACKAGE/"
+          cp -v /ucrt64/bin/SDL3.dll "$PACKAGE/"
 
           mkdir -p "$PACKAGE"
 
