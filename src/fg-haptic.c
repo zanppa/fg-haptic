@@ -32,7 +32,7 @@
 #define READ_TIMEOUT	30	// 30 secs, timeout when reading telnet data (should be long)
 #define CONN_TIMEOUT	30	// 30 seconds, timeout when connecting the telnet connection
 #define DISCONNECT_TIMEOUT	5	// After 5 seconds of no data (after valid data) consider fgfs closed (ms)
-#define AXES		2	// Maximum axes supported
+#define AXES		3	// Maximum axes supported
 
 #define CONST_X		0
 #define CONST_Y		1
@@ -200,8 +200,8 @@ void init_haptic(void)
 			// Capabilities
 			devices[i].supported = SDL_HapticQuery(devices[i].device);
 			devices[i].axes = SDL_HapticNumAxes(devices[i].device);
-			if (devices[i].axes > AXES)
-				devices[i].axes = AXES;
+			if (devices[i].axes > 2)	// TODO: Limit here for testing purposes
+				devices[i].axes = 2;
 			devices[i].numEffects = SDL_HapticNumEffects(devices[i].device);
 			devices[i].numEffectsPlaying = SDL_HapticNumEffectsPlaying(devices[i].device);
 
@@ -566,7 +566,7 @@ void create_effects(void)
 			devices[i].effect[SPRING].type = SDL_HAPTIC_SPRING;
 			devices[i].effect[SPRING].condition.length = EFFECT_LEN_INFINITE;
 
-			for(int j = 0; j < AXES; j++) {
+			for(int j = 0; j < devices[i].axes; j++) {
 				devices[i].effect[SPRING].condition.left_sat[j] = 9000;
 				devices[i].effect[SPRING].condition.right_sat[j] = 9000;
 				devices[i].effect[SPRING].condition.left_coeff[j] = 0;
@@ -693,11 +693,11 @@ void create_effects(void)
 			devices[i].effect[FRICTION].type = SDL_HAPTIC_FRICTION;
 			devices[i].effect[FRICTION].condition.length = EFFECT_LEN_INFINITE;
 
-			for(int j = 0; j < AXES; j++) {
-				devices[i].effect[FRICTION].condition.left_sat[j] = 0xFFFF;
-				devices[i].effect[FRICTION].condition.right_sat[j] = 0xFFFF;
-				devices[i].effect[FRICTION].condition.left_coeff[j] = 32760 * devices[i].friction;
-				devices[i].effect[FRICTION].condition.right_coeff[j] = 32760 * devices[i].friction;
+			for(int j = 0; j < devices[i].axes; j++) {
+				devices[i].effect[FRICTION].condition.left_sat[j] = 9000;
+				devices[i].effect[FRICTION].condition.right_sat[j] = 9000;
+				devices[i].effect[FRICTION].condition.left_coeff[j] = 9000 * devices[i].friction;
+				devices[i].effect[FRICTION].condition.right_coeff[j] = 9000 * devices[i].friction;
 				devices[i].effect[FRICTION].condition.deadband[j] = 0;
 				devices[i].effect[FRICTION].condition.center[j] = 0;
 			}
@@ -715,7 +715,7 @@ void create_effects(void)
 			devices[i].effect[DAMPING].type = SDL_HAPTIC_DAMPER;
 			devices[i].effect[DAMPING].condition.length = EFFECT_LEN_INFINITE;
 
-			for(int j = 0; j < AXES; j++) {
+			for(int j = 0; j < devices[i].axes; j++) {
 				devices[i].effect[DAMPING].condition.left_sat[j] = 9000;
 				devices[i].effect[DAMPING].condition.right_sat[j] = 9000;
 				devices[i].effect[DAMPING].condition.left_coeff[j] = 9000 * devices[i].damping;
