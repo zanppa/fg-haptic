@@ -40,8 +40,14 @@ endif
 
 all: $(TARGETS)
 
-fg-haptic$(EXE): $(srcdir)/fg-haptic.c
-	$(CC) -o $@ $< $(DEFS) $(CFLAGS) $(LIBS)
+fg-haptic$(EXE): $(srcdir)/fg-haptic.c $(srcdir)/fg-network.c $(srcdir)/fg-network.h
+	$(CC) -o $@ $(srcdir)/fg-haptic.c $(srcdir)/fg-network.c $(DEFS) $(CFLAGS) $(LIBS)
+
+test-network$(EXE): $(srcdir)/tests/test-fg-network.c $(srcdir)/fg-network.c $(srcdir)/fg-network.h
+	$(CC) -o $@ $(srcdir)/tests/test-fg-network.c $(srcdir)/fg-network.c $(DEFS) $(CFLAGS) $(LIBS)
+
+check: test-network$(EXE)
+	./test-network$(EXE)
 
 test-haptic$(EXE): $(srcdir)/tools/test-haptic.c
 	$(CC) -o $@ $< $(DEFS) $(CFLAGS) $(LIBS)
@@ -50,11 +56,11 @@ js-send$(EXE): $(srcdir)/tools/js-send.c
 	$(CC) -o $@ $< $(DEFS) $(CFLAGS) $(LIBS)
 
 clean:
-	rm -f $(TARGETS)
+	rm -f $(TARGETS) test-network$(EXE)
 
 distclean: clean
 	rm -f Makefile
 	rm -f config.status config.cache config.log
 	rm -rf $(srcdir)/autom4te*
 
-.PHONY: all clean distclean
+.PHONY: all check clean distclean

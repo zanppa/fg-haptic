@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_haptic.h>
-#include <SDL2/SDL_net.h>
+#include "fg-network.h"
 
 #include <stdio.h>		/* printf */
 #include <string.h>		/* strstr */
@@ -25,13 +25,10 @@
 
 /* #define DFLTHOST        "localhost" */
 #define DFLTPORT        5401
-#define MAXMSG          512
-#define fgfsclose       SDLNet_TCP_Close
 
 #define NAMELEN		30
 
 #define READ_TIMEOUT	30	// 30 secs, timeout when reading telnet data (should be long)
-#define CONN_TIMEOUT	30	// 30 seconds, timeout when connecting the telnet connection
 #define DISCONNECT_TIMEOUT	5	// After 5 seconds of no data (after valid data) consider fgfs closed (ms)
 #define AXES		3	// Maximum axes supported
 
@@ -51,21 +48,6 @@
 #define MODE_NORMAL	0
 #define MODE_ALTERNATE	1
 const char axes[AXES] = { 'x', 'y', 'z' };
-
-//void init_sockaddr(struct sockaddr_in *name, const char *hostname, unsigned port);
-TCPsocket fgfsconnect(const Uint32 host, const Uint16 port);
-UDPsocket fgfs_udp_reader(const Uint16 port);
-Uint32 fgfs_wait_packet(UDPsocket socket);
-int fgfswrite(TCPsocket sock, char *msg, ...);
-const char *fgfsread(TCPsocket sock, int wait);
-void fgfsflush(TCPsocket sock);
-
-// Socket used to communicate with flightgear
-TCPsocket telnet_sock;
-UDPsocket server_sock;
-IPaddress *client_addr;
-SDLNet_SocketSet socketset;
-static UDPpacket *fg_packet = NULL;
 
 // Effect struct definitions, used to store parameters
 typedef struct __effectParams {
@@ -136,15 +118,20 @@ typedef struct __hapticdevice {
 
 static hapticDevice *devices = NULL;
 int reconf_request = false;
-bool quit = false;
+static volatile sig_atomic_t quit = 0;
 
 effectParams new_params;
 
 /*
  * prototypes
  */
-void abort_execution(int signal);
 void HapticPrintSupported(SDL_Haptic * haptic);
+
+static void request_quit(int signal)
+{
+	(void)signal;
+	quit = 1;
+}
 
 float clamp(float x, float l, float h)
 {
@@ -156,25 +143,25 @@ static bool finite_range(float value, float low, float high)
 	return isfinite(value) && value >= low && value <= high;
 }
 
-void init_haptic(void)
+bool init_haptic(void)
 {
 	/* Initialize the force feedbackness */
 	if (SDL_Init(SDL_INIT_TIMER | SDL_INIT_JOYSTICK | SDL_INIT_HAPTIC) < 0) {
 		printf("Could not initialize SDL: %s\n", SDL_GetError());
-		abort_execution(-1);
+		return false;
 	}
 
 	num_devices = SDL_NumHaptics();
 	if (num_devices < 0) {
 		printf("Could not enumerate haptic devices: %s\n", SDL_GetError());
-		abort_execution(-1);
+		return false;
 	}
 	printf("%d Haptic devices detected.\n", num_devices);
 
 	devices = num_devices > 0 ? (hapticDevice *) malloc(num_devices * sizeof(hapticDevice)) : NULL;
 	if (num_devices > 0 && !devices) {
 		printf("Fatal error: Could not allocate memory for devices!\n");
-		abort_execution(-1);
+		return false;
 	}
 
 	// Zero the effect structures, and initialize effect ids to -1 (no effect)
@@ -258,109 +245,110 @@ void init_haptic(void)
 
 	/* We only want force feedback errors. */
 	SDL_ClearError();
+	return true;
 }
 
-void send_devices(void)
+void send_devices(FgNetwork *network)
 {
 	// Init general properties
-	fgfswrite(telnet_sock, "set /haptic/reconfigure 0");
+	fg_network_sendf(network, "set /haptic/reconfigure 0");
 
 	// Init devices
 	for (int i = 0; i < num_devices; i++) {
 		// Write devices to flightgear
-		fgfswrite(telnet_sock, "set /haptic/device[%d]/number %d", i, devices[i].num);
-		fgfswrite(telnet_sock, "set /haptic/device[%d]/name %s", i, devices[i].name);
-		fgfswrite(telnet_sock, "set /haptic/device[%d]/supported %d", i, devices[i].supported);
-		fgfswrite(telnet_sock, "set /haptic/device[%d]/axes %d", i, devices[i].axes);
-		fgfswrite(telnet_sock, "set /haptic/device[%d]/num-effects %d", i, devices[i].numEffects);
-		fgfswrite(telnet_sock, "set /haptic/device[%d]/num-effects-playing %d", i, devices[i].numEffectsPlaying);
+		fg_network_sendf(network, "set /haptic/device[%d]/number %d", i, devices[i].num);
+		fg_network_sendf(network, "set /haptic/device[%d]/name %s", i, devices[i].name);
+		fg_network_sendf(network, "set /haptic/device[%d]/supported %d", i, devices[i].supported);
+		fg_network_sendf(network, "set /haptic/device[%d]/axes %d", i, devices[i].axes);
+		fg_network_sendf(network, "set /haptic/device[%d]/num-effects %d", i, devices[i].numEffects);
+		fg_network_sendf(network, "set /haptic/device[%d]/num-effects-playing %d", i, devices[i].numEffectsPlaying);
 
-		fgfswrite(telnet_sock, "set /haptic/device[%d]/low-pass-filter %.6f", i, devices[i].lowpass);
+		fg_network_sendf(network, "set /haptic/device[%d]/low-pass-filter %.6f", i, devices[i].lowpass);
 
 		// Write supported effects
 		if (devices[i].supported & SDL_HAPTIC_CONSTANT) {
 			// Constant force -> pilot G forces and aileron loading
 			// Currently support 3 axis only
 			for (int x = 0; x < AXES; x++) {
-				fgfswrite(telnet_sock, "set /haptic/device[%d]/pilot/%c %d", i, axes[x], devices[i].pilot_axes[x] + (devices[i].pilot_invert[x] < 0 ? AXES : 0));
-				fgfswrite(telnet_sock, "set /haptic/device[%d]/stick-force/%c %d", i, axes[x], devices[i].stick_axes[x] + (devices[i].stick_invert[x] < 0 ? AXES : 0));
+				fg_network_sendf(network, "set /haptic/device[%d]/pilot/%c %d", i, axes[x], devices[i].pilot_axes[x] + (devices[i].pilot_invert[x] < 0 ? AXES : 0));
+				fg_network_sendf(network, "set /haptic/device[%d]/stick-force/%c %d", i, axes[x], devices[i].stick_axes[x] + (devices[i].stick_invert[x] < 0 ? AXES : 0));
 			}
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/pilot/gain %f", i, devices[i].pilot_gain);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/pilot/supported 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/pilot/gain %f", i, devices[i].pilot_gain);
+			fg_network_sendf(network, "set /haptic/device[%d]/pilot/supported 1", i);
 
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/stick-force/supported 1", i);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/stick-force/alternate 1", i);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/stick-force/gain %f", i, devices[i].stick_gain);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/stick-force/mode 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/supported 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/alternate 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/gain %f", i, devices[i].stick_gain);
+			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/mode 1", i);
 
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/ground-rumble/supported 1", i);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/ground-rumble/alternate 1", i);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/ground-rumble/period 0.0", i);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/ground-rumble/gain %f", i, devices[i].rumble_gain);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/ground-rumble/mode 0", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/supported 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/alternate 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/period 0.0", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/gain %f", i, devices[i].rumble_gain);
+			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/mode 0", i);
 		}
 
 		if (devices[i].supported & SDL_HAPTIC_SPRING) {
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/stick-force/supported 1", i);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/stick-force/normal 1", i);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/stick-force/gain %f", i, devices[i].stick_gain);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/stick-force/mode 0", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/supported 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/normal 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/gain %f", i, devices[i].stick_gain);
+			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/mode 0", i);
 		}
 
 		if (devices[i].supported & SDL_HAPTIC_SINE) {
 			// Sine effect -> rumble is stick shaker
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/stick-shaker/supported 1", i);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/stick-shaker/direction %f", i, devices[i].shaker_dir);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/stick-shaker/period %f", i, devices[i].shaker_period);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/stick-shaker/gain %f", i, devices[i].shaker_gain);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/stick-shaker/trigger 0", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/stick-shaker/supported 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/stick-shaker/direction %f", i, devices[i].shaker_dir);
+			fg_network_sendf(network, "set /haptic/device[%d]/stick-shaker/period %f", i, devices[i].shaker_period);
+			fg_network_sendf(network, "set /haptic/device[%d]/stick-shaker/gain %f", i, devices[i].shaker_gain);
+			fg_network_sendf(network, "set /haptic/device[%d]/stick-shaker/trigger 0", i);
 		}
 
 		if (devices[i].supported & SDL_HAPTIC_SAWTOOTHDOWN) {
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/ground-rumble/supported 1", i);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/ground-rumble/normal 1", i);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/ground-rumble/period 0.0", i);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/ground-rumble/gain %f", i, devices[i].rumble_gain);
+			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/supported 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/normal 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/period 0.0", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/gain %f", i, devices[i].rumble_gain);
 		}
 
 		if (devices[i].supported & SDL_HAPTIC_GAIN) {
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/gain %f", i, devices[i].gain);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/gain-supported 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/gain %f", i, devices[i].gain);
+			fg_network_sendf(network, "set /haptic/device[%d]/gain-supported 1", i);
 		}
 		if (devices[i].supported & SDL_HAPTIC_AUTOCENTER) {
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/autocenter %f", i, devices[i].autocenter);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/autocenter-supported 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/autocenter %f", i, devices[i].autocenter);
+			fg_network_sendf(network, "set /haptic/device[%d]/autocenter-supported 1", i);
 		}
 		if (devices[i].supported & SDL_HAPTIC_FRICTION) {
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/friction %f", i, devices[i].friction);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/friction-supported 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/friction %f", i, devices[i].friction);
+			fg_network_sendf(network, "set /haptic/device[%d]/friction-supported 1", i);
 		}
 		if (devices[i].supported & SDL_HAPTIC_DAMPER) {
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/damping %f", i, devices[i].damping);
-			fgfswrite(telnet_sock, "set /haptic/device[%d]/damping-supported 1", i);
+			fg_network_sendf(network, "set /haptic/device[%d]/damping %f", i, devices[i].damping);
+			fg_network_sendf(network, "set /haptic/device[%d]/damping-supported 1", i);
 		}
 	}
 
 	// Tell fgfs that we have reconfigured the property tree for haptic devices
-	fgfswrite(telnet_sock, "set /haptic/devices-reconfigured 1");
+	fg_network_sendf(network, "set /haptic/devices-reconfigured 1");
 }
 
-void read_devices(void)
+void read_devices(FgNetwork *network)
 {
 	int idata;
 	float fdata;
 	int read = 0;
 	const char *p;
 
-	fgfsflush(telnet_sock);
+	fg_network_flush_tcp(network);
 
 	printf("Reading device setup from FG\n");
 
 	for (int i = 0; i < num_devices; i++) {
 		printf("  Device %d\n", i);
 		// Constant device settings
-		fgfswrite(telnet_sock, "get /haptic/device[%d]/low-pass-filter", i);
-		p = fgfsread(telnet_sock, READ_TIMEOUT);
+		fg_network_sendf(network, "get /haptic/device[%d]/low-pass-filter", i);
+		p = fg_network_read_line(network, READ_TIMEOUT);
 		if (p) {
 			read = sscanf(p, "%f", &fdata);
 			if (read == 1 && finite_range(fdata, 0.0f, 1000.0f)) {
@@ -370,8 +358,8 @@ void read_devices(void)
 		}
 
 		if (devices[i].supported & SDL_HAPTIC_GAIN) {
-			fgfswrite(telnet_sock, "get /haptic/device[%d]/gain", i);
-			p = fgfsread(telnet_sock, READ_TIMEOUT);
+			fg_network_sendf(network, "get /haptic/device[%d]/gain", i);
+			p = fg_network_read_line(network, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
 				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
@@ -382,8 +370,8 @@ void read_devices(void)
 		}
 
 		if (devices[i].supported & SDL_HAPTIC_AUTOCENTER) {
-			fgfswrite(telnet_sock, "get /haptic/device[%d]/autocenter", i);
-			p = fgfsread(telnet_sock, READ_TIMEOUT);
+			fg_network_sendf(network, "get /haptic/device[%d]/autocenter", i);
+			p = fg_network_read_line(network, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
 				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
@@ -396,8 +384,8 @@ void read_devices(void)
 		// Constant force -> pilot G forces and aileron loading
 		// Currently support 3 axis only
 		if (devices[i].supported & SDL_HAPTIC_CONSTANT) {
-			fgfswrite(telnet_sock, "get /haptic/device[%d]/pilot/gain", i);
-			p = fgfsread(telnet_sock, READ_TIMEOUT);
+			fg_network_sendf(network, "get /haptic/device[%d]/pilot/gain", i);
+			p = fg_network_read_line(network, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
 				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
@@ -405,8 +393,8 @@ void read_devices(void)
 					printf("    Pilot gain %f\n", fdata);
 				}
 			}
-			fgfswrite(telnet_sock, "get /haptic/device[%d]/stick-force/gain", i);
-			p = fgfsread(telnet_sock, READ_TIMEOUT);
+			fg_network_sendf(network, "get /haptic/device[%d]/stick-force/gain", i);
+			p = fg_network_read_line(network, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
 				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
@@ -414,8 +402,8 @@ void read_devices(void)
 					printf("    Stick force gain %f\n", fdata);
 				}
 			}
-			fgfswrite(telnet_sock, "get /haptic/device[%d]/stick-force/mode", i);
-			p = fgfsread(telnet_sock, READ_TIMEOUT);
+			fg_network_sendf(network, "get /haptic/device[%d]/stick-force/mode", i);
+			p = fg_network_read_line(network, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%d", &idata);
 				if (read == 1 && idata >= MODE_OFF && idata <= MODE_ALTERNATE) {
@@ -424,8 +412,8 @@ void read_devices(void)
 				}
 			}
 
-			fgfswrite(telnet_sock, "get /haptic/device[%d]/ground-rumble/gain", i);
-			p = fgfsread(telnet_sock, READ_TIMEOUT);
+			fg_network_sendf(network, "get /haptic/device[%d]/ground-rumble/gain", i);
+			p = fg_network_read_line(network, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
 				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
@@ -433,8 +421,8 @@ void read_devices(void)
 					printf("    Ground rumble gain %f\n", fdata);
 				}
 			}
-			fgfswrite(telnet_sock, "get /haptic/device[%d]/ground-rumble/mode", i);
-			p = fgfsread(telnet_sock, READ_TIMEOUT);
+			fg_network_sendf(network, "get /haptic/device[%d]/ground-rumble/mode", i);
+			p = fg_network_read_line(network, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%d", &idata);
 				if (read == 1 && idata >= MODE_OFF && idata <= MODE_ALTERNATE) {
@@ -444,8 +432,8 @@ void read_devices(void)
 			}
 
 			for (int x = 0; x < AXES; x++) {
-				fgfswrite(telnet_sock, "get /haptic/device[%d]/pilot/%c", i, axes[x]);
-				p = fgfsread(telnet_sock, READ_TIMEOUT);
+				fg_network_sendf(network, "get /haptic/device[%d]/pilot/%c", i, axes[x]);
+				p = fg_network_read_line(network, READ_TIMEOUT);
 				if (p) {
 					read = sscanf(p, "%d", &idata);
 					if (read == 1) {
@@ -467,8 +455,8 @@ void read_devices(void)
 						printf("Pilot force axis (sim) %c: disabled\n", axes[x]);
 				}
 
-				fgfswrite(telnet_sock, "get /haptic/device[%d]/stick-force/%c", i, axes[x]);
-				p = fgfsread(telnet_sock, READ_TIMEOUT);
+				fg_network_sendf(network, "get /haptic/device[%d]/stick-force/%c", i, axes[x]);
+				p = fg_network_read_line(network, READ_TIMEOUT);
 				if (p) {
 					read = sscanf(p, "%d", &idata);
 					if (read == 1) {
@@ -493,22 +481,22 @@ void read_devices(void)
 		}
 
 		if (devices[i].supported & SDL_HAPTIC_SINE) {
-			fgfswrite(telnet_sock, "get /haptic/device[%d]/stick-shaker/direction", i);
-			p = fgfsread(telnet_sock, READ_TIMEOUT);
+			fg_network_sendf(network, "get /haptic/device[%d]/stick-shaker/direction", i);
+			p = fg_network_read_line(network, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
 				if (read == 1 && finite_range(fdata, 0.0f, 36000.0f))
 					devices[i].shaker_dir = (unsigned short)fdata;
 			}
-			fgfswrite(telnet_sock, "get /haptic/device[%d]/stick-shaker/period", i);
-			p = fgfsread(telnet_sock, READ_TIMEOUT);
+			fg_network_sendf(network, "get /haptic/device[%d]/stick-shaker/period", i);
+			p = fg_network_read_line(network, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
 				if (read == 1 && finite_range(fdata, 1.0f, 10000.0f))
 					devices[i].shaker_period = (unsigned short)fdata;
 			}
-			fgfswrite(telnet_sock, "get /haptic/device[%d]/stick-shaker/gain", i);
-			p = fgfsread(telnet_sock, READ_TIMEOUT);
+			fg_network_sendf(network, "get /haptic/device[%d]/stick-shaker/gain", i);
+			p = fg_network_read_line(network, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
 				if (read == 1 && finite_range(fdata, 0.0f, 1.0f))
@@ -517,8 +505,8 @@ void read_devices(void)
 		}
 
 		if (devices[i].supported & SDL_HAPTIC_FRICTION) {
-			fgfswrite(telnet_sock, "get /haptic/device[%d]/friction", i);
-			p = fgfsread(telnet_sock, READ_TIMEOUT);
+			fg_network_sendf(network, "get /haptic/device[%d]/friction", i);
+			p = fg_network_read_line(network, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
 				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
@@ -529,8 +517,8 @@ void read_devices(void)
 		}
 
 		if (devices[i].supported & SDL_HAPTIC_DAMPER) {
-			fgfswrite(telnet_sock, "get /haptic/device[%d]/damping", i);
-			p = fgfsread(telnet_sock, READ_TIMEOUT);
+			fg_network_sendf(network, "get /haptic/device[%d]/damping", i);
+			p = fg_network_read_line(network, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
 				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
@@ -545,32 +533,29 @@ void read_devices(void)
 	int retries = 0;
 	idata = 1;
 	do {
-		fgfswrite(telnet_sock, "set /haptic/reconfigure 0");
+		fg_network_sendf(network, "set /haptic/reconfigure 0");
 		printf("Marking reconfiguration done...\n");
 		int reads = 0;
 		do {
 			reads++;
 			idata = 1;
-			fgfswrite(telnet_sock, "get /haptic/reconfigure");
-			p = fgfsread(telnet_sock, READ_TIMEOUT);
+			fg_network_sendf(network, "get /haptic/reconfigure");
+			p = fg_network_read_line(network, READ_TIMEOUT);
 			if (p)
 				read = sscanf(p, "%d", &idata);
 			else
 				read = 0;
-		} while(idata && reads < 30);
+		} while(idata && reads < 30 && !network->tcp_disconnected);
 		retries++;
 
-		if(!idata) break;
+		if (!idata || network->tcp_disconnected)
+			break;
 
 		SDL_Delay(5000);	// Wait 5 seconds before trying again
-	} while(retries < 20);
+	} while(retries < 20 && !network->tcp_disconnected);
 	printf("Done\n");
 
-	//fgfsflush(client_sock);	// Get rid of FF data that was received during reinitialization
-
-	// Flush UDP
-	if(fg_packet)
-		while(SDLNet_UDP_Recv(server_sock, fg_packet) > 0);
+	fg_network_flush_udp(network);
 
 	return;
 }
@@ -793,29 +778,19 @@ void reload_effect(hapticDevice * device, SDL_HapticEffect * effect, int *effect
 
 // Read the generic UDP protocol
 // Return 0 if valid data was received, otherwise negative number
-int read_fg_generic(void)
+int read_fg_generic(FgNetwork *network)
 {
 	int reconf, read;
-	char *p;
+	char packet[FG_NETWORK_DATAGRAM_BUFFER_SIZE];
+	const char *p;
 	effectParams params;
 
-	if(!fg_packet)
-		fg_packet = SDLNet_AllocPacket(1024);
-	if(!fg_packet)
-		return -2;
-
-	if(SDLNet_UDP_Recv(server_sock, fg_packet) < 1)
+	int result = fg_network_receive_datagram(network, packet, sizeof(packet), NULL);
+	if (result == 0)
 		return -1;	// No data received
-
-	if (fg_packet->len < 1)
-		return -3;
-	if (fg_packet->len >= fg_packet->maxlen)
+	if (result < 0)
 		return -4;
-
-	p = (char *)fg_packet->data;
-	if (!p)
-		return -3;	// Null pointer, read failed
-	fg_packet->data[fg_packet->len] = '\0';
+	p = packet;
 
 	memset(&params, 0, sizeof(effectParams));
 
@@ -875,7 +850,7 @@ void test_effects(void)
 	unsigned int dt;
 	bool first_start = true;
 
-	for (int i = 0; i < num_devices; i++) {
+	for (int i = 0; i < num_devices && !quit; i++) {
 		printf("\nTesting device number %d, %s.\n", i + 1, devices[i].name);
 		printf("HOLD FIRMLY TO YOUR JOYSTICK DURING THE TEST!\n\n");
 
@@ -884,6 +859,7 @@ void test_effects(void)
 
 			printf("Press [enter] to start spring test (10000 seconds).\n");
 			getchar();
+			if (quit) break;
 
 			first_start = true;
 			start = SDL_GetTicks();
@@ -909,9 +885,10 @@ void test_effects(void)
 
 				SDL_Delay(200);
 				first_start = false;
-			} while (runtime < start + 10000);
+			} while (runtime < start + 10000 && !quit);
 
 			if (devices[i].effectId[SPRING] != -1) SDL_HapticStopEffect(devices[i].device, devices[i].effectId[SPRING]);
+			if (quit) break;
 
 		} else
 			printf("Skipping spring test: Not supported or effect creation was failed\n");
@@ -920,6 +897,7 @@ void test_effects(void)
 		if (devices[i].supported & SDL_HAPTIC_CONSTANT) {
 			printf("Press [enter] to start constant force test (6 seconds).\n");
 			getchar();
+			if (quit) break;
 
 			first_start = true;
 			start = SDL_GetTicks();
@@ -949,11 +927,12 @@ void test_effects(void)
 				}
 				first_start = false;
 				SDL_Delay(100);
-			} while (runtime < start + 6500);
+			} while (runtime < start + 6500 && !quit);
 
 			if (devices[i].effectId[CONST_X] != -1) SDL_HapticStopEffect(devices[i].device, devices[i].effectId[CONST_X]);
 			if (devices[i].effectId[CONST_Y] != -1) SDL_HapticStopEffect(devices[i].device, devices[i].effectId[CONST_Y]);
 			if (devices[i].effectId[CONST_Z] != -1) SDL_HapticStopEffect(devices[i].device, devices[i].effectId[CONST_Z]);
+			if (quit) break;
 
 		} else
 			printf("Skipping constant force test: Not supported or effect creation was failed\n");
@@ -961,6 +940,7 @@ void test_effects(void)
 		if ((devices[i].supported & SDL_HAPTIC_SINE) && devices[i].effectId[STICK_SHAKER] != -1) {
 			printf("Press [enter] to start rumble test (2 seconds).\n");
 			getchar();
+			if (quit) break;
 
 			reload_effect(&devices[i], &devices[i].effect[STICK_SHAKER], &devices[i].effectId[STICK_SHAKER], true);
 
@@ -968,9 +948,10 @@ void test_effects(void)
 			do {
 				runtime = SDL_GetTicks();
 				SDL_Delay(100);
-			} while (runtime < start + 2000);
+			} while (runtime < start + 2000 && !quit);
 
 			if (devices[i].effectId[STICK_SHAKER] != -1) SDL_HapticStopEffect(devices[i].device, devices[i].effectId[STICK_SHAKER]);
+			if (quit) break;
 
 		} else
 			printf("Skipping rumble test: Not supported or effect creation was failed\n");
@@ -978,6 +959,7 @@ void test_effects(void)
 		if (devices[i].effectId[GROUND_NOTCH] != -1) {
 			printf("Press [enter] to start ground notch test (6 seconds).\n");
 			getchar();
+			if (quit) break;
 
 			first_start = true;
 			start = SDL_GetTicks();
@@ -991,9 +973,10 @@ void test_effects(void)
 
 				SDL_Delay(100);
 				first_start = false;
-			} while (runtime < start + 6000);
+			} while (runtime < start + 6000 && !quit);
 
 			if (devices[i].effectId[GROUND_NOTCH] != -1) SDL_HapticStopEffect(devices[i].device, devices[i].effectId[GROUND_NOTCH]);
+			if (quit) break;
 
 		} else
 			printf("Skipping rumble test: Not supported or effect creation was failed\n");
@@ -1012,6 +995,8 @@ int main(int argc, char **argv)
 {
 	char *name = NULL;
 	effectParams *oldParams = NULL;
+	FgNetwork network_state = {0};
+	FgNetwork *network = &network_state;
 	unsigned int runtime = 0;
 	unsigned int dt = 0;
 	bool test_mode = false;
@@ -1019,17 +1004,16 @@ int main(int argc, char **argv)
 	bool start_effects = true;
 	bool old_reconf = false;
 	time_t disco_timeout = 0;	// Timeout counter for disconnection
+	int exit_code = EXIT_FAILURE;
 
 
 #ifdef _WIN32
-    signal(SIGINT, abort_execution);
-    signal(SIGTERM, abort_execution);
-    signal(SIGABRT, abort_execution);
+	signal(SIGINT, request_quit);
+	signal(SIGTERM, request_quit);
 #else
 	struct sigaction signal_handler;
 
-	// Handlers for ctrl+c etc quitting methods
-	signal_handler.sa_handler = abort_execution;
+	signal_handler.sa_handler = request_quit;
 	sigemptyset(&signal_handler.sa_mask);
 	signal_handler.sa_flags = 0;
 	sigaction(SIGINT, &signal_handler, NULL);
@@ -1057,79 +1041,74 @@ int main(int argc, char **argv)
 	}
 
 	// Initialize SDL haptics
-	init_haptic();
+	if (!init_haptic())
+		goto cleanup;
 
 	// Create & upload force feedback effects
 	create_effects();
 
 	if (test_mode) {
 		test_effects();
-		abort_execution(0);
+		exit_code = EXIT_SUCCESS;
+		goto cleanup;
 	}
 
 	// Initialize network
-	if(SDLNet_Init() < 0) {
+	if (fg_network_init(network) < 0) {
 		printf("Could not initialize network: %s\n", SDLNet_GetError());
-		abort_execution(-1);
+		goto cleanup;
 	}
 
-	socketset = SDLNet_AllocSocketSet(2);
-	if (!socketset) {
-		printf("Unable to create socket set: %s\n", SDLNet_GetError());
-		abort_execution(-1);
-	}
 	// Wait for a connection from flightgear generic io
 	printf("\n\nWaiting for flightgear generic IO at port %d, please run Flight Gear now!\n", DFLTPORT + 1);
-	server_sock = fgfs_udp_reader(DFLTPORT + 1);
-	if (!server_sock) {
+	if (fg_network_open_udp(network, DFLTPORT + 1) < 0) {
 		printf("Failed to create UDP server!\n");
-		abort_execution(-1);
+		goto cleanup;
 	}
 
-	fgfs_address = fgfs_wait_packet(server_sock);
+	fgfs_address = fg_network_wait_for_peer(network, FG_NETWORK_CONNECT_TIMEOUT_SECONDS, &quit);
 	if(!fgfs_address) {
-		printf("Could not determine fgfs address!\n");
-		abort_execution(-1);
+		if (!quit)
+			printf("Could not determine fgfs address!\n");
+		else
+			exit_code = EXIT_SUCCESS;
+		goto cleanup;
 	}
 	printf("Got connection, sending haptic details through telnet\n");
 	printf("Host: %d.%d.%d.%d Port: %d\n", fgfs_address & 0xFF, (fgfs_address >> 8) & 0xFF,
 		(fgfs_address >> 16) & 0xFF, (fgfs_address >> 24) & 0xFF, DFLTPORT);
 
 	// Connect to flightgear using telnet
-	telnet_sock = fgfsconnect(fgfs_address, DFLTPORT);
-	if (!telnet_sock) {
+	if (fg_network_connect_tcp(network, fgfs_address, DFLTPORT) < 0) {
 		printf("Could not connect to flightgear with telnet!\n");
-		abort_execution(-1);
-	}
-	// Add sockets to a socket set for polling/selecting
-	//SDLNet_TCP_AddSocket(socketset, client_sock);
-	if (SDLNet_TCP_AddSocket(socketset, telnet_sock) < 0) {
-		printf("Could not add telnet socket to socket set: %s\n", SDLNet_GetError());
-		abort_execution(-1);
+		goto cleanup;
 	}
 
 	// Switch to data mode
-	fgfswrite(telnet_sock, "data");
+	fg_network_sendf(network, "data");
 
 	// send the devices to flightgear
-	send_devices();
+	send_devices(network);
+	if (network->tcp_disconnected)
+		goto cleanup;
 
 	// allocate memory for old param values
 	oldParams = num_devices > 0 ? (effectParams *) malloc(num_devices * sizeof(effectParams)) : NULL;
 	if (num_devices > 0 && !oldParams) {
 		printf("Fatal error: Could not allocate memory!\n");
-		abort_execution(-1);
+		goto cleanup;
 	}
 
 	for (int i = 0; i < num_devices; i++)
 		memset((void *)&devices[i].params, 0, sizeof(effectParams));
 
 	printf("Running...\n");
+	exit_code = EXIT_SUCCESS;
 
 	// Main loop
 
 	disco_timeout = time(NULL);
-	while (!quit)		// Loop as long as the connection is alive
+	while (!quit && !network->tcp_disconnected)
 	{
 		dt = runtime;
 		runtime = SDL_GetTicks();	// Run time in ms
@@ -1143,7 +1122,7 @@ int main(int argc, char **argv)
 
 		// Read new parameters
 		old_reconf = reconf_request;
-		if(!read_fg_generic()) {
+		if(!read_fg_generic(network)) {
 			// Valid data received, reset timeout
 			disco_timeout = time(NULL);
 		}
@@ -1293,52 +1272,55 @@ int main(int argc, char **argv)
 					SDL_HapticStopAll(devices[i].device);
 
 			if(reconf_request > 1)
-				send_devices();
+				send_devices(network);
 
 			reconf_request = 0;
-			read_devices();
+			read_devices(network);
 			create_effects();
 			start_effects = true;
 
 			disco_timeout = time(NULL);	// Reset disconnection timeout
 		}
+		if (network->tcp_disconnected)
+			break;
 
 		if((time(NULL) - disco_timeout) > DISCONNECT_TIMEOUT) {
 			// No data for a while, assume fgfs is closed and wait for new connection
 			printf("FlightGear disconnected! Waiting for reconnection...\n");
-			SDLNet_TCP_DelSocket(socketset, telnet_sock);
-			fgfsclose(telnet_sock);
+			fg_network_disconnect_tcp(network);
 
 			// Stop all effects from playing
 			for(int i = 0; i < num_devices; i++)
 				if (devices[i].device && devices[i].open)
 					SDL_HapticStopAll(devices[i].device);
 
-			while(1) {
-				fgfs_address = fgfs_wait_packet(server_sock);
-				if(fgfs_address) break;
+			while (!quit) {
+				fgfs_address = fg_network_wait_for_peer(network, FG_NETWORK_CONNECT_TIMEOUT_SECONDS, &quit);
+				if (fgfs_address || quit) break;
 			}
+			if (quit)
+				break;
 
 			printf("Got connection, sending haptic details through telnet\n");
 			printf("Host: %d.%d.%d.%d Port: %d\n", fgfs_address & 0xFF, (fgfs_address >> 8) & 0xFF,
 					(fgfs_address >> 16) & 0xFF, (fgfs_address >> 24) & 0xFF, DFLTPORT);
 
 			// Connect to flightgear using telnet
-			telnet_sock = fgfsconnect(fgfs_address, DFLTPORT);
-			if (!telnet_sock) {
+			if (fg_network_connect_tcp(network, fgfs_address, DFLTPORT) < 0) {
 				printf("Could not connect to flightgear with telnet!\n");
-				abort_execution(-1);
-			}
-			if (SDLNet_TCP_AddSocket(socketset, telnet_sock) == -1) {
-				printf("Could not add reconnected telnet socket to socket set: %s\n", SDLNet_GetError());
-				abort_execution(-1);
+				exit_code = EXIT_FAILURE;
+				break;
 			}
 			// Switch to data mode
-			fgfswrite(telnet_sock, "data");
+			fg_network_sendf(network, "data");
 
 			// send the devices to flightgear
-			send_devices();
+			send_devices(network);
 			start_effects = true;
+			if (network->tcp_disconnected) {
+				exit_code = EXIT_FAILURE;
+				break;
+			}
 
 			printf("Reconnected!\n");
 			disco_timeout = time(NULL);
@@ -1347,86 +1329,26 @@ int main(int argc, char **argv)
 		SDL_Delay(10);
 	}
 
-	// Close flightgear telnet connection
-	fgfswrite(telnet_sock, "quit");
-	fgfsclose(telnet_sock);
-
-	// Close generic connection
-	//fgfsclose(client_sock);
-	//fgfsclose(server_sock);
-	SDLNet_UDP_Close(server_sock);
-
-	if(socketset) {
-		SDLNet_FreeSocketSet(socketset);
-		socketset = NULL;
-	}
+cleanup:
+	if (network->telnet && !network->tcp_disconnected)
+		fg_network_sendf(network, "quit");
+	fg_network_close(network);
 
 	if (oldParams)
 		free(oldParams);
-	oldParams = NULL;
-
-	// Close haptic devices
-	for (int i = 0; i < num_devices; i++)
-		if ( /*devices[i].open && */ devices[i].device)
-			SDL_HapticClose(devices[i].device);
-
-	if (devices)
-		free(devices);
-	devices = NULL;
-
-	SDL_Quit();
-
-	return 0;
-}
-
-/*
- * Cleans up a bit.
- */
-void abort_execution(int signal)
-{
-	printf("\nAborting program execution.\n");
-
-	// Close flightgear telnet connection
-	if (telnet_sock) {
-		fgfswrite(telnet_sock, "quit");
-		if (socketset)
-			SDLNet_TCP_DelSocket(socketset, telnet_sock);
-		fgfsclose(telnet_sock);
-		telnet_sock = NULL;
-	}
-
-	if(fg_packet) {
-		SDLNet_FreePacket(fg_packet);
-		fg_packet = NULL;
-	}
-
-	// Adn generic
-	//fgfsclose(client_sock);
-	//fgfsclose(server_sock);
-	if (server_sock) {
-		SDLNet_UDP_Close(server_sock);
-		server_sock = NULL;
-	}
-
-	if(socketset) {
-		SDLNet_FreeSocketSet(socketset);
-		socketset = NULL;
-	}
 
 	// Close haptic devices
 	for (int i = 0; i < num_devices && devices; i++)
-		if (devices[i].open && devices[i].device)
+		if (devices[i].device)
 			SDL_HapticClose(devices[i].device);
 
 	if (devices)
 		free(devices);
 	devices = NULL;
 
-	SDLNet_Quit();
-
 	SDL_Quit();
 
-	exit(1);
+	return exit_code;
 }
 
 /*
@@ -1470,199 +1392,4 @@ void HapticPrintSupported(SDL_Haptic * haptic)
 		printf("      autocenter\n");
 	if (supported & SDL_HAPTIC_STATUS)
 		printf("      status\n");
-}
-
-int fgfswrite(TCPsocket sock, char *msg, ...)
-{
-	va_list va;
-	ssize_t len;
-	char buf[MAXMSG];
-	const char *p;
-	size_t remaining;
-
-	if (!sock)
-		return 0;
-
-	va_start(va, msg);
-	vsnprintf(buf, MAXMSG - 2, msg, va);
-	va_end(va);
-	//printf("SEND: \t<%s>\n", buf);
-	strcat(buf, "\r\n");
-
-	p = buf;
-	remaining = strlen(buf);
-	while (remaining > 0) {
-		len = SDLNet_TCP_Send(sock, p, remaining);
-		if (len <= 0) {
-			printf("Error in fgfswrite: %s\n", SDLNet_GetError());
-			return -1;
-		}
-		p += len;
-		remaining -= len;
-	}
-	return (int)strlen(buf);
-}
-
-const char *fgfsread(TCPsocket sock, int timeout)
-{
-	static char buf[MAXMSG];
-	char *p = &buf[0];
-	size_t len = 0;
-	int ready = 0;
-	time_t start;
-
-	memset(buf, 0, MAXMSG);
-
-	start = time(NULL);
-	do {
-		ready = SDLNet_CheckSockets(socketset, timeout * 1000);
-		if (!ready) {
-			//printf("Timeout!\n");
-			return NULL;
-		}
-		SDL_Delay(5);
-
-		// TODO: Loop until socket is ready or timeout?
-		if (SDLNet_SocketReady(sock)) {
-			ready = 1;
-		}
-	} while (!ready && ((time(NULL) - start) < timeout));
-
-	if (!ready) {
-		//printf("Error in fgfsread: Socket was not ready (timeout)!\n");
-		return NULL;
-	}
-
-	ready = 0;
-	do {
-		if (SDLNet_TCP_Recv(sock, p, 1) <= 0) {
-			// printf("Error in fgfsread: Recv returned zero!\n");
-			printf("Telnet connection closed. Quit!\n");
-			quit = true;
-			return NULL;
-		}
-		len++;
-		if (len == MAXMSG - 1) {
-			printf("Warning in fgfsread: Buffer size exceeded!\n");
-			ready = 1;
-		} else if (*p == '\n') {
-			ready = 1;
-		}
-		p++;
-	} while (!ready);
-
-	for (p = &buf[len - 1]; p >= buf; p--)
-		if (*p != '\r' && *p != '\n')
-			break;
-	*++p = '\0';
-
-	// if(strlen(buf)) printf("RECV: %s\n", buf);
-
-	return strlen(buf) ? buf : NULL;
-}
-
-void fgfsflush(TCPsocket sock)
-{
-	const char *p;
-	while ((p = fgfsread(sock, 0)) != NULL) {
-		//printf("IGNORE: \t<%s>\n", p);
-	}
-}
-
-TCPsocket fgfsconnect(const Uint32 host, const Uint16 port)
-{
-	IPaddress serv_addr, cli_addr;
-	TCPsocket _sock, _clientsock;
-	time_t start;
-
-	if (host)		// Act as a client -> connect to address
-	{
-		char hostname[32] = {0};
-		snprintf(hostname, 31, "%d.%d.%d.%d", host & 0xFF, (host >> 8) & 0xFF, (host >> 16) & 0xFF, (host >> 24) & 0xFF);
-		if (SDLNet_ResolveHost(&cli_addr, hostname, port) == -1) {
-			printf("Error in fgfsconnect, resolve host: %s\n", SDLNet_GetError());
-			return NULL;
-		}
-
-		_sock = SDLNet_TCP_Open(&cli_addr);
-		if (!_sock) {
-			printf("Error in fgfsconnect, connect: %s\n", SDLNet_GetError());
-			return NULL;
-		}
-
-		return _sock;
-
-	} else {		// Act as a server, wait for connections
-		if (SDLNet_ResolveHost(&serv_addr, NULL, port) == -1) {
-			printf("Error in fgfsconnect, server resolve host: %s\n", SDLNet_GetError());
-			return NULL;
-		}
-
-		_sock = SDLNet_TCP_Open(&serv_addr);
-		if (!_sock) {
-			printf("Error in fgfsconnect, server connect: %s\n", SDLNet_GetError());
-			return NULL;
-		}
-		// Wait for connection until timeout
-		start = time(NULL);
-		do {
-			SDL_Delay(50);
-			_clientsock = SDLNet_TCP_Accept(_sock);
-		} while (!_clientsock && ((time(NULL) - start) < CONN_TIMEOUT));
-
-		if (!_clientsock) {
-			printf("Error in fgfsconnect: Connection timeout\n");
-			SDLNet_TCP_Close(_sock);
-			return NULL;
-		}
-
-		//client_sock = _clientsock;
-		SDLNet_TCP_Close(_sock);
-		return _clientsock;
-	}
-}
-
-UDPsocket fgfs_udp_reader(const Uint16 port)
-{
-	UDPsocket _sock;
-
-	_sock = SDLNet_UDP_Open(port);
-	if(!_sock) {
-		printf("Error in fgfs_udp_reader, open: %s\n", SDLNet_GetError());
-		return NULL;
-	}
-
-	return _sock;
-}
-
-Uint32 fgfs_wait_packet(UDPsocket socket)
-{
-	time_t start;
-	UDPpacket *p;
-	int ret;
-	Uint32 host;
-
-	p = SDLNet_AllocPacket(512);
-	if(!p) {
-		printf("Memory allocation error in fgfs_wait_packet: %s\n", SDLNet_GetError());
-		return 0;
-	}
-
-	start = time(NULL);
-	do {
-		SDL_Delay(50);
-		ret = SDLNet_UDP_Recv(socket, p);
-	} while (!ret && ((time(NULL) - start) < CONN_TIMEOUT));
-
-	if(!ret) {
-		printf("Timeout in fgfs_wait_packet\n");
-		SDLNet_FreePacket(p);
-		return 0;
-	}
-
-	host = p->address.host;
-
-	SDLNet_FreePacket(p);
-
-	return host;
 }
