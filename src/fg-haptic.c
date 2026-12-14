@@ -163,8 +163,13 @@ void init_haptic(void)
 		printf("Fatal error: Could not allocate memory for devices!\n");
 		abort_execution(-1);
 	}
-	// Zero
+
+	// Zero the effect structures, and initialize effect ids to -1 (no effect)
 	memset(devices, 0, num_devices * sizeof(hapticDevice));
+	for (int i = 0; i < num_devices; i++) {
+		for (int x = 0; x < EFFECTS; x++)
+			devices[i].effectId[x] = -1;
+	}
 
 	// Parse device data
 	for (int i = 0; i < num_devices; i++) {
