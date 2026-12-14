@@ -769,9 +769,15 @@ int read_fg_generic(void)
 	if(SDLNet_UDP_Recv(server_sock, fg_packet) < 1)
 		return -1;	// No data received
 
+	if (fg_packet->len < 1)
+		return -3;
+	if (fg_packet->len >= fg_packet->maxlen)
+		return -4;
+
 	p = (char *)fg_packet->data;
 	if (!p)
 		return -3;	// Null pointer, read failed
+	fg_packet->data[fg_packet->len] = '\0';
 
 	memset(&params, 0, sizeof(effectParams));
 
