@@ -1447,6 +1447,8 @@ int fgfswrite(TCPsocket sock, char *msg, ...)
 	va_list va;
 	ssize_t len;
 	char buf[MAXMSG];
+	const char *p;
+	size_t remaining;
 
 	if (!sock)
 		return 0;
@@ -1457,12 +1459,18 @@ int fgfswrite(TCPsocket sock, char *msg, ...)
 	//printf("SEND: \t<%s>\n", buf);
 	strcat(buf, "\r\n");
 
-	len = SDLNet_TCP_Send(sock, buf, strlen(buf));
-	if (len < 0) {
-		printf("Error in fgfswrite: %s\n", SDLNet_GetError());
-		exit(EXIT_FAILURE);
+	p = buf;
+	remaining = strlen(buf);
+	while (remaining > 0) {
+		len = SDLNet_TCP_Send(sock, p, remaining);
+		if (len <= 0) {
+			printf("Error in fgfswrite: %s\n", SDLNet_GetError());
+			return -1;
+		}
+		p += len;
+		remaining -= len;
 	}
-	return len;
+	return (int)strlen(buf);
 }
 
 const char *fgfsread(TCPsocket sock, int timeout)
