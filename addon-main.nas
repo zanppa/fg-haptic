@@ -28,3 +28,14 @@ var main = func(addon) {
 
     print("Haptic loaded");
 }
+
+
+var unload = func(addon) {
+    # Clean up the I/O channels when the add-on is unloaded or FlightGear resets
+    fgcommand("remove-io-channel", props.Node.new({
+        "name": "force-feedback-channel"
+    }));
+    fgcommand("remove-io-channel", props.Node.new({
+        "name": "force-feedback-config"
+    }));
+};
