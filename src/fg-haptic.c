@@ -10,6 +10,7 @@
 
 #include <stdbool.h>		/* bool */
 #include <math.h>
+#include <stdint.h>
 
 #include <signal.h>
 
@@ -577,6 +578,9 @@ void read_devices(void)
 void create_effects(void)
 {
 	for (int i = 0; i < num_devices; i++) {
+		if (!devices[i].device || !devices[i].open)
+			continue;
+
 		// Delete existing effects
 		for (int x = 0; x < SDL_HapticNumEffects(devices[i].device); x++) {
 			SDL_HapticDestroyEffect(devices[i].device, x);
@@ -841,7 +845,7 @@ int read_fg_generic(void)
 		}
 	}
 	if (params.shaker_trigger < 0 || params.shaker_trigger > 1 ||
-	    !finite_range(params.rumble_period, 0.0f, 100000.0f)) {
+	    !finite_range(params.rumble_period, 0.0f, (float)UINT16_MAX)) {
 		printf("Error reading generic I/O: invalid effect value!\n");
 		return -4;
 	}
@@ -1285,7 +1289,8 @@ int main(int argc, char **argv)
 		if (reconf_request && !old_reconf) {
 			// Stop all effects from playing when reconfiguring
 			for(int i = 0; i < num_devices; i++)
-				SDL_HapticStopAll(devices[i].device);
+				if (devices[i].device && devices[i].open)
+					SDL_HapticStopAll(devices[i].device);
 
 			if(reconf_request > 1)
 				send_devices();
@@ -1306,7 +1311,8 @@ int main(int argc, char **argv)
 
 			// Stop all effects from playing
 			for(int i = 0; i < num_devices; i++)
-				SDL_HapticStopAll(devices[i].device);
+				if (devices[i].device && devices[i].open)
+					SDL_HapticStopAll(devices[i].device);
 
 			while(1) {
 				fgfs_address = fgfs_wait_packet(server_sock);
@@ -1332,6 +1338,7 @@ int main(int argc, char **argv)
 
 			// send the devices to flightgear
 			send_devices();
+			start_effects = true;
 
 			printf("Reconnected!\n");
 			disco_timeout = time(NULL);
