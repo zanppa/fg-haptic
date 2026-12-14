@@ -1214,9 +1214,10 @@ int main(int argc, char **argv)
 			if (devices[i].effectId[DAMPING] != -1 && start_effects) {
 				reload_effect(&devices[i], &devices[i].effect[DAMPING], &devices[i].effectId[DAMPING], true);
 			}
-
-			start_effects = false;
 		}
+		// Infinite-length effects are started once after startup or reconfiguration,
+		// after every haptic device has been processed.
+		start_effects = false;
 
 		// Reconfigure the system if reconfiguration was requested
 		//printf("%d %d\n", reconf_request, old_reconf);
