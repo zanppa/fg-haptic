@@ -233,6 +233,7 @@ void init_haptic(void)
 			devices[i].stick_mode = MODE_NORMAL;
 			devices[i].shaker_gain = 0.4;
 			devices[i].shaker_period = 100.0;
+			devices[i].shaker_dir = 0;
 			devices[i].rumble_gain = 0.25;
 			devices[i].rumble_mode = MODE_NORMAL;
 			devices[i].lowpass = 50.0;
