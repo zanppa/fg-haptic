@@ -1240,6 +1240,7 @@ int main(int argc, char **argv)
 		if((time(NULL) - disco_timeout) > DISCONNECT_TIMEOUT) {
 			// No data for a while, assume fgfs is closed and wait for new connection
 			printf("FlightGear disconnected! Waiting for reconnection...\n");
+			SDLNet_TCP_DelSocket(socketset, telnet_sock);
 			fgfsclose(telnet_sock);
 
 			// Stop all effects from playing
@@ -1259,6 +1260,10 @@ int main(int argc, char **argv)
 			telnet_sock = fgfsconnect(fgfs_address, DFLTPORT);
 			if (!telnet_sock) {
 				printf("Could not connect to flightgear with telnet!\n");
+				abort_execution(-1);
+			}
+			if (SDLNet_TCP_AddSocket(socketset, telnet_sock) == -1) {
+				printf("Could not add reconnected telnet socket to socket set: %s\n", SDLNet_GetError());
 				abort_execution(-1);
 			}
 			// Switch to data mode
