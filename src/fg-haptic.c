@@ -150,6 +150,11 @@ float clamp(float x, float l, float h)
 	return ((x) > (h) ? (h) : ((x) < (l) ? (l) : (x)));
 }
 
+static bool finite_range(float value, float low, float high)
+{
+	return isfinite(value) && value >= low && value <= high;
+}
+
 void init_haptic(void)
 {
 	/* Initialize the force feedbackness */
@@ -345,7 +350,7 @@ void read_devices(void)
 		p = fgfsread(telnet_sock, READ_TIMEOUT);
 		if (p) {
 			read = sscanf(p, "%f", &fdata);
-			if (read == 1) {
+			if (read == 1 && finite_range(fdata, 0.0f, 1000.0f)) {
 				devices[i].lowpass = fdata;
 				printf("    LP filter %f\n", fdata);
 			}
@@ -356,7 +361,7 @@ void read_devices(void)
 			p = fgfsread(telnet_sock, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
-				if (read == 1) {
+				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
 					devices[i].gain = fdata;
 					printf("    Gain %f\n", fdata);
 				}
@@ -368,7 +373,7 @@ void read_devices(void)
 			p = fgfsread(telnet_sock, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
-				if (read == 1) {
+				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
 					devices[i].autocenter = fdata;
 					printf("    Autocenter %f\n", fdata);
 				}
@@ -382,7 +387,7 @@ void read_devices(void)
 			p = fgfsread(telnet_sock, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
-				if (read == 1) {
+				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
 					devices[i].pilot_gain = fdata;
 					printf("    Pilot gain %f\n", fdata);
 				}
@@ -391,7 +396,7 @@ void read_devices(void)
 			p = fgfsread(telnet_sock, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
-				if (read == 1) {
+				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
 					devices[i].stick_gain = fdata;
 					printf("    Stick force gain %f\n", fdata);
 				}
@@ -400,7 +405,7 @@ void read_devices(void)
 			p = fgfsread(telnet_sock, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%d", &idata);
-				if (read == 1) {
+				if (read == 1 && idata >= MODE_OFF && idata <= MODE_ALTERNATE) {
 					devices[i].stick_mode = idata;
 					printf("    Stick force mode %d\n", idata);
 				}
@@ -410,7 +415,7 @@ void read_devices(void)
 			p = fgfsread(telnet_sock, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
-				if (read == 1) {
+				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
 					devices[i].rumble_gain = fdata;
 					printf("    Ground rumble gain %f\n", fdata);
 				}
@@ -419,7 +424,7 @@ void read_devices(void)
 			p = fgfsread(telnet_sock, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%d", &idata);
-				if (read == 1) {
+				if (read == 1 && idata >= MODE_OFF && idata <= MODE_ALTERNATE) {
 					devices[i].rumble_mode = idata;
 					printf("    Ground rumble mode %d\n", idata);
 				}
@@ -431,14 +436,22 @@ void read_devices(void)
 				if (p) {
 					read = sscanf(p, "%d", &idata);
 					if (read == 1) {
-						if(idata >= AXES) {
+						if (idata == -1) {
+							devices[i].pilot_invert[x] = 1;
+							devices[i].pilot_axes[x] = -1;
+						} else if (idata >= AXES && idata < AXES * 2) {
 							devices[i].pilot_invert[x] = -1;
 							idata = idata % AXES;
-						} else devices[i].pilot_invert[x] = 1;
-
-						devices[i].pilot_axes[x] = idata;
+							devices[i].pilot_axes[x] = idata;
+						} else if (idata >= 0 && idata < AXES) {
+							devices[i].pilot_invert[x] = 1;
+							devices[i].pilot_axes[x] = idata;
+						}
 					}
-					printf("Pilot force axis (sim) %c: (joystick) %c %s\n", axes[x], axes[devices[i].pilot_axes[x]], devices[i].pilot_invert[x]>0?"":"inv");
+					if (devices[i].pilot_axes[x] >= 0)
+						printf("Pilot force axis (sim) %c: (joystick) %c %s\n", axes[x], axes[devices[i].pilot_axes[x]], devices[i].pilot_invert[x]>0?"":"inv");
+					else
+						printf("Pilot force axis (sim) %c: disabled\n", axes[x]);
 				}
 
 				fgfswrite(telnet_sock, "get /haptic/device[%d]/stick-force/%c", i, axes[x]);
@@ -446,13 +459,22 @@ void read_devices(void)
 				if (p) {
 					read = sscanf(p, "%d", &idata);
 					if (read == 1) {
-						if(idata >= AXES) {
+						if (idata == -1) {
+							devices[i].stick_invert[x] = 1;
+							devices[i].stick_axes[x] = -1;
+						} else if (idata >= AXES && idata < AXES * 2) {
 							devices[i].stick_invert[x] = -1;
 							idata = idata % AXES;
-						} else devices[i].stick_invert[x] = 1;
-						devices[i].stick_axes[x] = idata;
+							devices[i].stick_axes[x] = idata;
+						} else if (idata >= 0 && idata < AXES) {
+							devices[i].stick_invert[x] = 1;
+							devices[i].stick_axes[x] = idata;
+						}
 					}
-					printf("Stick force axis (sim) %c: (joystick) %c %s\n", axes[x], axes[devices[i].stick_axes[x]], devices[i].stick_invert[x]>0?"":"inv");
+					if (devices[i].stick_axes[x] >= 0)
+						printf("Stick force axis (sim) %c: (joystick) %c %s\n", axes[x], axes[devices[i].stick_axes[x]], devices[i].stick_invert[x]>0?"":"inv");
+					else
+						printf("Stick force axis (sim) %c: disabled\n", axes[x]);
 				}
 			}
 		}
@@ -462,21 +484,21 @@ void read_devices(void)
 			p = fgfsread(telnet_sock, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
-				if (read == 1)
-					devices[i].shaker_dir = fdata;
+				if (read == 1 && finite_range(fdata, 0.0f, 36000.0f))
+					devices[i].shaker_dir = (unsigned short)fdata;
 			}
 			fgfswrite(telnet_sock, "get /haptic/device[%d]/stick-shaker/period", i);
 			p = fgfsread(telnet_sock, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
-				if (read == 1)
-					devices[i].shaker_period = fdata;
+				if (read == 1 && finite_range(fdata, 1.0f, 10000.0f))
+					devices[i].shaker_period = (unsigned short)fdata;
 			}
 			fgfswrite(telnet_sock, "get /haptic/device[%d]/stick-shaker/gain", i);
 			p = fgfsread(telnet_sock, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
-				if (read == 1)
+				if (read == 1 && finite_range(fdata, 0.0f, 1.0f))
 					devices[i].shaker_gain = fdata;
 			}
 		}
@@ -486,7 +508,7 @@ void read_devices(void)
 			p = fgfsread(telnet_sock, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
-				if (read == 1) {
+				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
 					devices[i].friction = fdata;
 					printf("    Friction %f\n", fdata);
 				}
@@ -498,7 +520,7 @@ void read_devices(void)
 			p = fgfsread(telnet_sock, READ_TIMEOUT);
 			if (p) {
 				read = sscanf(p, "%f", &fdata);
-				if (read == 1) {
+				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
 					devices[i].damping = fdata;
 					printf("    Damping %f\n", fdata);
 				}
@@ -791,6 +813,24 @@ int read_fg_generic(void)
 
 	if (read != 15) {
 		printf("Error reading generic I/O!\n");
+		return -4;
+	}
+	if (reconf < 0 || reconf > 2) {
+		printf("Error reading generic I/O: invalid reconfiguration value!\n");
+		return -4;
+	}
+	for (int i = 0; i < AXES; i++) {
+		if (!finite_range(params.pilot[i], -10.0f, 10.0f) ||
+		    !finite_range(params.stick[i], -10.0f, 10.0f) ||
+		    !finite_range(params.stick_alt[i], -10.0f, 10.0f) ||
+		    !finite_range(params.trim[i], -10.0f, 10.0f)) {
+			printf("Error reading generic I/O: invalid force value!\n");
+			return -4;
+		}
+	}
+	if (params.shaker_trigger < 0 || params.shaker_trigger > 1 ||
+	    !finite_range(params.rumble_period, 0.0f, 100000.0f)) {
+		printf("Error reading generic I/O: invalid effect value!\n");
 		return -4;
 	}
 	//printf("%s\n", p);
