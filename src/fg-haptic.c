@@ -158,19 +158,27 @@ static bool finite_range(float value, float low, float high)
 void init_haptic(void)
 {
 	/* Initialize the force feedbackness */
-	SDL_Init(SDL_INIT_TIMER | SDL_INIT_JOYSTICK | SDL_INIT_HAPTIC);
+	if (SDL_Init(SDL_INIT_TIMER | SDL_INIT_JOYSTICK | SDL_INIT_HAPTIC) < 0) {
+		printf("Could not initialize SDL: %s\n", SDL_GetError());
+		abort_execution(-1);
+	}
 
 	num_devices = SDL_NumHaptics();
+	if (num_devices < 0) {
+		printf("Could not enumerate haptic devices: %s\n", SDL_GetError());
+		abort_execution(-1);
+	}
 	printf("%d Haptic devices detected.\n", num_devices);
 
-	devices = (hapticDevice *) malloc(num_devices * sizeof(hapticDevice));
-	if (!devices) {
+	devices = num_devices > 0 ? (hapticDevice *) malloc(num_devices * sizeof(hapticDevice)) : NULL;
+	if (num_devices > 0 && !devices) {
 		printf("Fatal error: Could not allocate memory for devices!\n");
 		abort_execution(-1);
 	}
 
 	// Zero the effect structures, and initialize effect ids to -1 (no effect)
-	memset(devices, 0, num_devices * sizeof(hapticDevice));
+	if (devices)
+		memset(devices, 0, num_devices * sizeof(hapticDevice));
 	for (int i = 0; i < num_devices; i++) {
 		for (int x = 0; x < EFFECTS; x++)
 			devices[i].effectId[x] = -1;
@@ -187,7 +195,10 @@ void init_haptic(void)
 			HapticPrintSupported(devices[i].device);
 			// Copy devices name with ascii
 			const char *p = SDL_HapticName(i);
-			strncpy(devices[i].name, p, NAMELEN);
+			if (p)
+				snprintf(devices[i].name, sizeof(devices[i].name), "%s", p);
+			else
+				snprintf(devices[i].name, sizeof(devices[i].name), "Haptic device %d", i + 1);
 
 			// Add device number after name, if there is multiples with same name
 			for (int a = 0; a < i; a++) {
@@ -1088,7 +1099,10 @@ int main(int argc, char **argv)
 	}
 	// Add sockets to a socket set for polling/selecting
 	//SDLNet_TCP_AddSocket(socketset, client_sock);
-	SDLNet_TCP_AddSocket(socketset, telnet_sock);
+	if (SDLNet_TCP_AddSocket(socketset, telnet_sock) < 0) {
+		printf("Could not add telnet socket to socket set: %s\n", SDLNet_GetError());
+		abort_execution(-1);
+	}
 
 	// Switch to data mode
 	fgfswrite(telnet_sock, "data");
@@ -1097,8 +1111,8 @@ int main(int argc, char **argv)
 	send_devices();
 
 	// allocate memory for old param values
-	oldParams = (effectParams *) malloc(num_devices * sizeof(effectParams));
-	if (!oldParams) {
+	oldParams = num_devices > 0 ? (effectParams *) malloc(num_devices * sizeof(effectParams)) : NULL;
+	if (num_devices > 0 && !oldParams) {
 		printf("Fatal error: Could not allocate memory!\n");
 		abort_execution(-1);
 	}
