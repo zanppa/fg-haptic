@@ -3,6 +3,7 @@
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_haptic.h>
 #include "fg-network.h"
+#include "fg-protocol.h"
 
 #include <stdio.h>		/* printf */
 #include <string.h>		/* strstr */
@@ -28,7 +29,6 @@
 
 #define NAMELEN		30
 
-#define READ_TIMEOUT	30	// 30 secs, timeout when reading telnet data (should be long)
 #define DISCONNECT_TIMEOUT	5	// After 5 seconds of no data (after valid data) consider fgfs closed (ms)
 #define AXES		3	// Maximum axes supported
 
@@ -47,8 +47,6 @@
 #define MODE_OFF	-1
 #define MODE_NORMAL	0
 #define MODE_ALTERNATE	1
-const char axes[AXES] = { 'x', 'y', 'z' };
-
 // Effect struct definitions, used to store parameters
 typedef struct __effectParams {
 	float pilot[AXES];
@@ -117,10 +115,7 @@ typedef struct __hapticdevice {
 } hapticDevice;
 
 static hapticDevice *devices = NULL;
-int reconf_request = false;
 static volatile sig_atomic_t quit = 0;
-
-effectParams new_params;
 
 /*
  * prototypes
@@ -136,11 +131,6 @@ static void request_quit(int signal)
 float clamp(float x, float l, float h)
 {
 	return ((x) > (h) ? (h) : ((x) < (l) ? (l) : (x)));
-}
-
-static bool finite_range(float value, float low, float high)
-{
-	return isfinite(value) && value >= low && value <= high;
 }
 
 bool init_haptic(void)
@@ -248,316 +238,93 @@ bool init_haptic(void)
 	return true;
 }
 
-void send_devices(FgNetwork *network)
+static void copy_device_to_protocol(const hapticDevice *device, FgProtocolDevice *protocol_device)
 {
-	// Init general properties
-	fg_network_sendf(network, "set /haptic/reconfigure 0");
-
-	// Init devices
-	for (int i = 0; i < num_devices; i++) {
-		// Write devices to flightgear
-		fg_network_sendf(network, "set /haptic/device[%d]/number %d", i, devices[i].num);
-		fg_network_sendf(network, "set /haptic/device[%d]/name %s", i, devices[i].name);
-		fg_network_sendf(network, "set /haptic/device[%d]/supported %d", i, devices[i].supported);
-		fg_network_sendf(network, "set /haptic/device[%d]/axes %d", i, devices[i].axes);
-		fg_network_sendf(network, "set /haptic/device[%d]/num-effects %d", i, devices[i].numEffects);
-		fg_network_sendf(network, "set /haptic/device[%d]/num-effects-playing %d", i, devices[i].numEffectsPlaying);
-
-		fg_network_sendf(network, "set /haptic/device[%d]/low-pass-filter %.6f", i, devices[i].lowpass);
-
-		// Write supported effects
-		if (devices[i].supported & SDL_HAPTIC_CONSTANT) {
-			// Constant force -> pilot G forces and aileron loading
-			// Currently support 3 axis only
-			for (int x = 0; x < AXES; x++) {
-				fg_network_sendf(network, "set /haptic/device[%d]/pilot/%c %d", i, axes[x], devices[i].pilot_axes[x] + (devices[i].pilot_invert[x] < 0 ? AXES : 0));
-				fg_network_sendf(network, "set /haptic/device[%d]/stick-force/%c %d", i, axes[x], devices[i].stick_axes[x] + (devices[i].stick_invert[x] < 0 ? AXES : 0));
-			}
-			fg_network_sendf(network, "set /haptic/device[%d]/pilot/gain %f", i, devices[i].pilot_gain);
-			fg_network_sendf(network, "set /haptic/device[%d]/pilot/supported 1", i);
-
-			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/supported 1", i);
-			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/alternate 1", i);
-			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/gain %f", i, devices[i].stick_gain);
-			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/mode 1", i);
-
-			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/supported 1", i);
-			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/alternate 1", i);
-			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/period 0.0", i);
-			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/gain %f", i, devices[i].rumble_gain);
-			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/mode 0", i);
-		}
-
-		if (devices[i].supported & SDL_HAPTIC_SPRING) {
-			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/supported 1", i);
-			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/normal 1", i);
-			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/gain %f", i, devices[i].stick_gain);
-			fg_network_sendf(network, "set /haptic/device[%d]/stick-force/mode 0", i);
-		}
-
-		if (devices[i].supported & SDL_HAPTIC_SINE) {
-			// Sine effect -> rumble is stick shaker
-			fg_network_sendf(network, "set /haptic/device[%d]/stick-shaker/supported 1", i);
-			fg_network_sendf(network, "set /haptic/device[%d]/stick-shaker/direction %f", i, devices[i].shaker_dir);
-			fg_network_sendf(network, "set /haptic/device[%d]/stick-shaker/period %f", i, devices[i].shaker_period);
-			fg_network_sendf(network, "set /haptic/device[%d]/stick-shaker/gain %f", i, devices[i].shaker_gain);
-			fg_network_sendf(network, "set /haptic/device[%d]/stick-shaker/trigger 0", i);
-		}
-
-		if (devices[i].supported & SDL_HAPTIC_SAWTOOTHDOWN) {
-			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/supported 1", i);
-			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/normal 1", i);
-			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/period 0.0", i);
-			fg_network_sendf(network, "set /haptic/device[%d]/ground-rumble/gain %f", i, devices[i].rumble_gain);
-		}
-
-		if (devices[i].supported & SDL_HAPTIC_GAIN) {
-			fg_network_sendf(network, "set /haptic/device[%d]/gain %f", i, devices[i].gain);
-			fg_network_sendf(network, "set /haptic/device[%d]/gain-supported 1", i);
-		}
-		if (devices[i].supported & SDL_HAPTIC_AUTOCENTER) {
-			fg_network_sendf(network, "set /haptic/device[%d]/autocenter %f", i, devices[i].autocenter);
-			fg_network_sendf(network, "set /haptic/device[%d]/autocenter-supported 1", i);
-		}
-		if (devices[i].supported & SDL_HAPTIC_FRICTION) {
-			fg_network_sendf(network, "set /haptic/device[%d]/friction %f", i, devices[i].friction);
-			fg_network_sendf(network, "set /haptic/device[%d]/friction-supported 1", i);
-		}
-		if (devices[i].supported & SDL_HAPTIC_DAMPER) {
-			fg_network_sendf(network, "set /haptic/device[%d]/damping %f", i, devices[i].damping);
-			fg_network_sendf(network, "set /haptic/device[%d]/damping-supported 1", i);
-		}
-	}
-
-	// Tell fgfs that we have reconfigured the property tree for haptic devices
-	fg_network_sendf(network, "set /haptic/devices-reconfigured 1");
+	memset(protocol_device, 0, sizeof(*protocol_device));
+	snprintf(protocol_device->name, sizeof(protocol_device->name), "%s", device->name);
+	protocol_device->number = device->num;
+	protocol_device->supported = device->supported;
+	protocol_device->axes = device->axes;
+	protocol_device->num_effects = device->numEffects;
+	protocol_device->num_effects_playing = device->numEffectsPlaying;
+	protocol_device->lowpass = device->lowpass;
+	protocol_device->gain = device->gain;
+	protocol_device->autocenter = device->autocenter;
+	protocol_device->pilot_gain = device->pilot_gain;
+	protocol_device->stick_gain = device->stick_gain;
+	protocol_device->shaker_gain = device->shaker_gain;
+	protocol_device->rumble_gain = device->rumble_gain;
+	protocol_device->friction = device->friction;
+	protocol_device->damping = device->damping;
+	protocol_device->shaker_direction = device->shaker_dir;
+	protocol_device->shaker_period = device->shaker_period;
+	protocol_device->rumble_mode = device->rumble_mode;
+	protocol_device->stick_mode = device->stick_mode;
+	memcpy(protocol_device->pilot_axes, device->pilot_axes, sizeof(device->pilot_axes));
+	memcpy(protocol_device->stick_axes, device->stick_axes, sizeof(device->stick_axes));
+	memcpy(protocol_device->pilot_invert, device->pilot_invert, sizeof(device->pilot_invert));
+	memcpy(protocol_device->stick_invert, device->stick_invert, sizeof(device->stick_invert));
 }
 
-void read_devices(FgNetwork *network)
+static void copy_protocol_config_to_device(const FgProtocolDevice *protocol_device, hapticDevice *device)
 {
-	int idata;
-	float fdata;
-	int read = 0;
-	const char *p;
+	device->lowpass = protocol_device->lowpass;
+	device->gain = protocol_device->gain;
+	device->autocenter = protocol_device->autocenter;
+	device->pilot_gain = protocol_device->pilot_gain;
+	device->stick_gain = protocol_device->stick_gain;
+	device->shaker_gain = protocol_device->shaker_gain;
+	device->rumble_gain = protocol_device->rumble_gain;
+	device->friction = protocol_device->friction;
+	device->damping = protocol_device->damping;
+	device->shaker_dir = protocol_device->shaker_direction;
+	device->shaker_period = protocol_device->shaker_period;
+	device->rumble_mode = protocol_device->rumble_mode;
+	device->stick_mode = protocol_device->stick_mode;
+	memcpy(device->pilot_axes, protocol_device->pilot_axes, sizeof(device->pilot_axes));
+	memcpy(device->stick_axes, protocol_device->stick_axes, sizeof(device->stick_axes));
+	memcpy(device->pilot_invert, protocol_device->pilot_invert, sizeof(device->pilot_invert));
+	memcpy(device->stick_invert, protocol_device->stick_invert, sizeof(device->stick_invert));
+}
 
-	fg_network_flush_tcp(network);
+static FgProtocolDevice *protocol_device_snapshot(void)
+{
+	FgProtocolDevice *protocol_devices;
 
-	printf("Reading device setup from FG\n");
+	if (num_devices == 0)
+		return NULL;
+	protocol_devices = calloc((size_t)num_devices, sizeof(*protocol_devices));
+	if (!protocol_devices)
+		return NULL;
+	for (int i = 0; i < num_devices; i++)
+		copy_device_to_protocol(&devices[i], &protocol_devices[i]);
+	return protocol_devices;
+}
 
-	for (int i = 0; i < num_devices; i++) {
-		printf("  Device %d\n", i);
-		// Constant device settings
-		fg_network_sendf(network, "get /haptic/device[%d]/low-pass-filter", i);
-		p = fg_network_read_line(network, READ_TIMEOUT);
-		if (p) {
-			read = sscanf(p, "%f", &fdata);
-			if (read == 1 && finite_range(fdata, 0.0f, 1000.0f)) {
-				devices[i].lowpass = fdata;
-				printf("    LP filter %f\n", fdata);
-			}
-		}
-
-		if (devices[i].supported & SDL_HAPTIC_GAIN) {
-			fg_network_sendf(network, "get /haptic/device[%d]/gain", i);
-			p = fg_network_read_line(network, READ_TIMEOUT);
-			if (p) {
-				read = sscanf(p, "%f", &fdata);
-				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
-					devices[i].gain = fdata;
-					printf("    Gain %f\n", fdata);
-				}
-			}
-		}
-
-		if (devices[i].supported & SDL_HAPTIC_AUTOCENTER) {
-			fg_network_sendf(network, "get /haptic/device[%d]/autocenter", i);
-			p = fg_network_read_line(network, READ_TIMEOUT);
-			if (p) {
-				read = sscanf(p, "%f", &fdata);
-				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
-					devices[i].autocenter = fdata;
-					printf("    Autocenter %f\n", fdata);
-				}
-			}
-		}
-
-		// Constant force -> pilot G forces and aileron loading
-		// Currently support 3 axis only
-		if (devices[i].supported & SDL_HAPTIC_CONSTANT) {
-			fg_network_sendf(network, "get /haptic/device[%d]/pilot/gain", i);
-			p = fg_network_read_line(network, READ_TIMEOUT);
-			if (p) {
-				read = sscanf(p, "%f", &fdata);
-				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
-					devices[i].pilot_gain = fdata;
-					printf("    Pilot gain %f\n", fdata);
-				}
-			}
-			fg_network_sendf(network, "get /haptic/device[%d]/stick-force/gain", i);
-			p = fg_network_read_line(network, READ_TIMEOUT);
-			if (p) {
-				read = sscanf(p, "%f", &fdata);
-				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
-					devices[i].stick_gain = fdata;
-					printf("    Stick force gain %f\n", fdata);
-				}
-			}
-			fg_network_sendf(network, "get /haptic/device[%d]/stick-force/mode", i);
-			p = fg_network_read_line(network, READ_TIMEOUT);
-			if (p) {
-				read = sscanf(p, "%d", &idata);
-				if (read == 1 && idata >= MODE_OFF && idata <= MODE_ALTERNATE) {
-					devices[i].stick_mode = idata;
-					printf("    Stick force mode %d\n", idata);
-				}
-			}
-
-			fg_network_sendf(network, "get /haptic/device[%d]/ground-rumble/gain", i);
-			p = fg_network_read_line(network, READ_TIMEOUT);
-			if (p) {
-				read = sscanf(p, "%f", &fdata);
-				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
-					devices[i].rumble_gain = fdata;
-					printf("    Ground rumble gain %f\n", fdata);
-				}
-			}
-			fg_network_sendf(network, "get /haptic/device[%d]/ground-rumble/mode", i);
-			p = fg_network_read_line(network, READ_TIMEOUT);
-			if (p) {
-				read = sscanf(p, "%d", &idata);
-				if (read == 1 && idata >= MODE_OFF && idata <= MODE_ALTERNATE) {
-					devices[i].rumble_mode = idata;
-					printf("    Ground rumble mode %d\n", idata);
-				}
-			}
-
-			for (int x = 0; x < AXES; x++) {
-				fg_network_sendf(network, "get /haptic/device[%d]/pilot/%c", i, axes[x]);
-				p = fg_network_read_line(network, READ_TIMEOUT);
-				if (p) {
-					read = sscanf(p, "%d", &idata);
-					if (read == 1) {
-						if (idata == -1) {
-							devices[i].pilot_invert[x] = 1;
-							devices[i].pilot_axes[x] = -1;
-						} else if (idata >= AXES && idata < AXES * 2) {
-							devices[i].pilot_invert[x] = -1;
-							idata = idata % AXES;
-							devices[i].pilot_axes[x] = idata;
-						} else if (idata >= 0 && idata < AXES) {
-							devices[i].pilot_invert[x] = 1;
-							devices[i].pilot_axes[x] = idata;
-						}
-					}
-					if (devices[i].pilot_axes[x] >= 0)
-						printf("Pilot force axis (sim) %c: (joystick) %c %s\n", axes[x], axes[devices[i].pilot_axes[x]], devices[i].pilot_invert[x]>0?"":"inv");
-					else
-						printf("Pilot force axis (sim) %c: disabled\n", axes[x]);
-				}
-
-				fg_network_sendf(network, "get /haptic/device[%d]/stick-force/%c", i, axes[x]);
-				p = fg_network_read_line(network, READ_TIMEOUT);
-				if (p) {
-					read = sscanf(p, "%d", &idata);
-					if (read == 1) {
-						if (idata == -1) {
-							devices[i].stick_invert[x] = 1;
-							devices[i].stick_axes[x] = -1;
-						} else if (idata >= AXES && idata < AXES * 2) {
-							devices[i].stick_invert[x] = -1;
-							idata = idata % AXES;
-							devices[i].stick_axes[x] = idata;
-						} else if (idata >= 0 && idata < AXES) {
-							devices[i].stick_invert[x] = 1;
-							devices[i].stick_axes[x] = idata;
-						}
-					}
-					if (devices[i].stick_axes[x] >= 0)
-						printf("Stick force axis (sim) %c: (joystick) %c %s\n", axes[x], axes[devices[i].stick_axes[x]], devices[i].stick_invert[x]>0?"":"inv");
-					else
-						printf("Stick force axis (sim) %c: disabled\n", axes[x]);
-				}
-			}
-		}
-
-		if (devices[i].supported & SDL_HAPTIC_SINE) {
-			fg_network_sendf(network, "get /haptic/device[%d]/stick-shaker/direction", i);
-			p = fg_network_read_line(network, READ_TIMEOUT);
-			if (p) {
-				read = sscanf(p, "%f", &fdata);
-				if (read == 1 && finite_range(fdata, 0.0f, 36000.0f))
-					devices[i].shaker_dir = (unsigned short)fdata;
-			}
-			fg_network_sendf(network, "get /haptic/device[%d]/stick-shaker/period", i);
-			p = fg_network_read_line(network, READ_TIMEOUT);
-			if (p) {
-				read = sscanf(p, "%f", &fdata);
-				if (read == 1 && finite_range(fdata, 1.0f, 10000.0f))
-					devices[i].shaker_period = (unsigned short)fdata;
-			}
-			fg_network_sendf(network, "get /haptic/device[%d]/stick-shaker/gain", i);
-			p = fg_network_read_line(network, READ_TIMEOUT);
-			if (p) {
-				read = sscanf(p, "%f", &fdata);
-				if (read == 1 && finite_range(fdata, 0.0f, 1.0f))
-					devices[i].shaker_gain = fdata;
-			}
-		}
-
-		if (devices[i].supported & SDL_HAPTIC_FRICTION) {
-			fg_network_sendf(network, "get /haptic/device[%d]/friction", i);
-			p = fg_network_read_line(network, READ_TIMEOUT);
-			if (p) {
-				read = sscanf(p, "%f", &fdata);
-				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
-					devices[i].friction = fdata;
-					printf("    Friction %f\n", fdata);
-				}
-			}
-		}
-
-		if (devices[i].supported & SDL_HAPTIC_DAMPER) {
-			fg_network_sendf(network, "get /haptic/device[%d]/damping", i);
-			p = fg_network_read_line(network, READ_TIMEOUT);
-			if (p) {
-				read = sscanf(p, "%f", &fdata);
-				if (read == 1 && finite_range(fdata, 0.0f, 1.0f)) {
-					devices[i].damping = fdata;
-					printf("    Damping %f\n", fdata);
-				}
-			}
-		}
-
+static int send_devices(FgNetwork *network)
+{
+	FgProtocolDevice *protocol_devices = protocol_device_snapshot();
+	if (num_devices > 0 && !protocol_devices) {
+		fprintf(stderr, "Could not allocate FlightGear device data\n");
+		return -1;
 	}
+	int result = fg_protocol_send_devices(network, protocol_devices, (size_t)num_devices);
+	free(protocol_devices);
+	return result;
+}
 
-	int retries = 0;
-	idata = 1;
-	do {
-		fg_network_sendf(network, "set /haptic/reconfigure 0");
-		printf("Marking reconfiguration done...\n");
-		int reads = 0;
-		do {
-			reads++;
-			idata = 1;
-			fg_network_sendf(network, "get /haptic/reconfigure");
-			p = fg_network_read_line(network, READ_TIMEOUT);
-			if (p)
-				read = sscanf(p, "%d", &idata);
-			else
-				read = 0;
-		} while(idata && reads < 30 && !network->tcp_disconnected);
-		retries++;
-
-		if (!idata || network->tcp_disconnected)
-			break;
-
-		SDL_Delay(5000);	// Wait 5 seconds before trying again
-	} while(retries < 20 && !network->tcp_disconnected);
-	printf("Done\n");
-
-	fg_network_flush_udp(network);
-
-	return;
+static int read_devices(FgNetwork *network)
+{
+	FgProtocolDevice *protocol_devices = protocol_device_snapshot();
+	if (num_devices > 0 && !protocol_devices) {
+		fprintf(stderr, "Could not allocate FlightGear device data\n");
+		return -1;
+	}
+	int result = fg_protocol_read_devices(network, protocol_devices, (size_t)num_devices);
+	for (int i = 0; i < num_devices; i++)
+		copy_protocol_config_to_device(&protocol_devices[i], &devices[i]);
+	free(protocol_devices);
+	return result;
 }
 
 void create_effects(void)
@@ -776,73 +543,6 @@ void reload_effect(hapticDevice * device, SDL_HapticEffect * effect, int *effect
 }
 
 
-// Read the generic UDP protocol
-// Return 0 if valid data was received, otherwise negative number
-int read_fg_generic(FgNetwork *network)
-{
-	int reconf, read;
-	char packet[FG_NETWORK_DATAGRAM_BUFFER_SIZE];
-	const char *p;
-	effectParams params;
-
-	int result = fg_network_receive_datagram(network, packet, sizeof(packet), NULL);
-	if (result == 0)
-		return -1;	// No data received
-	if (result < 0)
-		return -4;
-	p = packet;
-
-	memset(&params, 0, sizeof(effectParams));
-
-	// Divide the buffer into chunks
-	read = sscanf(p, "%d|%f|%f|%f|%f|%f|%f|%f|%f|%f|%f|%f|%f|%d|%f", &reconf,
-		      &params.pilot[0], &params.pilot[1], &params.pilot[2],
-		      &params.stick[0], &params.stick[1], &params.stick[2],
-		      &params.stick_alt[0], &params.stick_alt[1], &params.stick_alt[2],
-		      &params.trim[0], &params.trim[1], &params.trim[2],
-		      &params.shaker_trigger, &params.rumble_period);
-
-	if (read != 15) {
-		printf("Error reading generic I/O!\n");
-		return -4;
-	}
-	if (reconf < 0 || reconf > 2) {
-		printf("Error reading generic I/O: invalid reconfiguration value!\n");
-		return -4;
-	}
-	for (int i = 0; i < AXES; i++) {
-		if (!finite_range(params.pilot[i], -10.0f, 10.0f) ||
-		    !finite_range(params.stick[i], -10.0f, 10.0f) ||
-		    !finite_range(params.stick_alt[i], -10.0f, 10.0f) ||
-		    !finite_range(params.trim[i], -10.0f, 10.0f)) {
-			printf("Error reading generic I/O: invalid force value!\n");
-			return -4;
-		}
-	}
-	if (params.shaker_trigger < 0 || params.shaker_trigger > 1 ||
-	    !finite_range(params.rumble_period, 0.0f, (float)UINT16_MAX)) {
-		printf("Error reading generic I/O: invalid effect value!\n");
-		return -4;
-	}
-	//printf("%s\n", p);
-	// printf("%d\n", reconf);
-
-/*
-	printf("%d|%f|%f|%f|%f|%f|%f|%f|%f|%f|%d|%f\n", reconf,
-		      params.pilot[0], params.pilot[1], params.pilot[2],
-		      params.stick[0], params.stick[1], params.stick[2],
-		      params.trim[0], params.trim[1], params.trim[2],
-		      params.shaker_trigger, params.rumble_period);
-*/
-
-	memcpy(&new_params, &params, sizeof(effectParams));
-
-	if (reconf)
-		reconf_request = reconf;
-
-	return 0;
-}
-
 void test_effects(void)
 {
 	unsigned int start;
@@ -997,12 +697,14 @@ int main(int argc, char **argv)
 	effectParams *oldParams = NULL;
 	FgNetwork network_state = {0};
 	FgNetwork *network = &network_state;
+	FgInputFrame new_params = {0};
 	unsigned int runtime = 0;
 	unsigned int dt = 0;
 	bool test_mode = false;
 	Uint32 fgfs_address;
 	bool start_effects = true;
 	bool old_reconf = false;
+	int reconf_request = false;
 	time_t disco_timeout = 0;	// Timeout counter for disconnection
 	int exit_code = EXIT_FAILURE;
 
@@ -1088,8 +790,7 @@ int main(int argc, char **argv)
 	fg_network_sendf(network, "data");
 
 	// send the devices to flightgear
-	send_devices(network);
-	if (network->tcp_disconnected)
+	if (send_devices(network) < 0)
 		goto cleanup;
 
 	// allocate memory for old param values
@@ -1122,7 +823,10 @@ int main(int argc, char **argv)
 
 		// Read new parameters
 		old_reconf = reconf_request;
-		if(!read_fg_generic(network)) {
+		FgProtocolResult input_result = fg_protocol_receive_input(network, &new_params);
+		if (input_result == FG_PROTOCOL_FRAME) {
+			if (new_params.reconfigure)
+				reconf_request = new_params.reconfigure;
 			// Valid data received, reset timeout
 			disco_timeout = time(NULL);
 		}
@@ -1271,11 +975,16 @@ int main(int argc, char **argv)
 				if (devices[i].device && devices[i].open)
 					SDL_HapticStopAll(devices[i].device);
 
-			if(reconf_request > 1)
-				send_devices(network);
+			if (reconf_request > 1 && send_devices(network) < 0) {
+				exit_code = EXIT_FAILURE;
+				break;
+			}
 
 			reconf_request = 0;
-			read_devices(network);
+			if (read_devices(network) < 0) {
+				exit_code = EXIT_FAILURE;
+				break;
+			}
 			create_effects();
 			start_effects = true;
 
@@ -1315,7 +1024,10 @@ int main(int argc, char **argv)
 			fg_network_sendf(network, "data");
 
 			// send the devices to flightgear
-			send_devices(network);
+			if (send_devices(network) < 0) {
+				exit_code = EXIT_FAILURE;
+				break;
+			}
 			start_effects = true;
 			if (network->tcp_disconnected) {
 				exit_code = EXIT_FAILURE;
