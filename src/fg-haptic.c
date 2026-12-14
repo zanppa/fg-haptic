@@ -1366,17 +1366,26 @@ void abort_execution(int signal)
 	printf("\nAborting program execution.\n");
 
 	// Close flightgear telnet connection
-	fgfswrite(telnet_sock, "quit");
-	fgfsclose(telnet_sock);
+	if (telnet_sock) {
+		fgfswrite(telnet_sock, "quit");
+		if (socketset)
+			SDLNet_TCP_DelSocket(socketset, telnet_sock);
+		fgfsclose(telnet_sock);
+		telnet_sock = NULL;
+	}
 
-	if(!fg_packet)
+	if(fg_packet) {
 		SDLNet_FreePacket(fg_packet);
-
+		fg_packet = NULL;
+	}
 
 	// Adn generic
 	//fgfsclose(client_sock);
 	//fgfsclose(server_sock);
-	SDLNet_UDP_Close(server_sock);
+	if (server_sock) {
+		SDLNet_UDP_Close(server_sock);
+		server_sock = NULL;
+	}
 
 	if(socketset) {
 		SDLNet_FreeSocketSet(socketset);
@@ -1384,7 +1393,7 @@ void abort_execution(int signal)
 	}
 
 	// Close haptic devices
-	for (int i = 0; i < num_devices; i++)
+	for (int i = 0; i < num_devices && devices; i++)
 		if (devices[i].open && devices[i].device)
 			SDL_HapticClose(devices[i].device);
 
@@ -1582,12 +1591,13 @@ TCPsocket fgfsconnect(const Uint32 host, const Uint16 port)
 
 		if (!_clientsock) {
 			printf("Error in fgfsconnect: Connection timeout\n");
+			SDLNet_TCP_Close(_sock);
 			return NULL;
 		}
 
 		//client_sock = _clientsock;
-
-		return _sock;
+		SDLNet_TCP_Close(_sock);
+		return _clientsock;
 	}
 }
 
