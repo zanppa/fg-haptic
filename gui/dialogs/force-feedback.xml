@@ -51,8 +51,6 @@
       <property>/sim/gui/dialogs/force-feedback/selected-device</property>
       <halign>fill</halign>
       <stretch>1</stretch>
-      <value>Test1</value>
-      <value>Test2 with space</value>
       <binding>
         <command>dialog-apply</command>
 <!--        <object-name>selected-device</object-name> -->
@@ -849,6 +847,33 @@
         return "None";
       };
 
+      var has_named_device = func {
+        var haptic_node = props.globals.getNode("/haptic");
+        if(haptic_node == nil) return 0;
+
+        var devices = haptic_node.getChildren("device");
+        forindex(var i; devices) {
+          var name_node = devices[i].getNode("name");
+          if(name_node != nil and name_node.getValue() != nil and
+             name_node.getValue() != "")
+            return 1;
+        }
+        return 0;
+      };
+
+      var set_device_controls_enabled = func(enabled) {
+        var value = "false";
+        if(enabled) value = "true";
+        setprop("/sim/gui/dialogs/force-feedback/autocenter-enable", value);
+        setprop("/sim/gui/dialogs/force-feedback/gain-enable", value);
+        setprop("/sim/gui/dialogs/force-feedback/friction-enable", value);
+        setprop("/sim/gui/dialogs/force-feedback/damping-enable", value);
+        setprop("/sim/gui/dialogs/force-feedback/pilot-g-enable", value);
+        setprop("/sim/gui/dialogs/force-feedback/control-surface-enable", value);
+        setprop("/sim/gui/dialogs/force-feedback/stick-shaker-enable", value);
+        setprop("/sim/gui/dialogs/force-feedback/ground-rumble-enable", value);
+      };
+
       var applyChanges = func {
         var hapticNode = props.globals.getNode("/haptic", 1);
         if(hapticNode == nil) return;
@@ -862,7 +887,9 @@
         var devices = hapticNode.getChildren("device");
         forindex(var i; devices)
         {
-          var name = devices[i].getNode("name").getValue();
+          var name_node = devices[i].getNode("name");
+          if(name_node == nil or name_node.getValue() == nil or name_node.getValue() == "") continue;
+          var name = name_node.getValue();
           if(name == getprop("/sim/gui/dialogs/force-feedback/selected-device")) {
 
             # Found the device number, apply all values there!
@@ -916,6 +943,10 @@
       };
 
       var reconfigure = func {
+        if(!has_named_device()) {
+          gui.popupTip("No haptic devices are available");
+          return;
+        }
         setprop("/haptic/reconfigure", 1);
         gui.popupTip("Configuration sent to fg-haptic");
       };
@@ -1139,7 +1170,9 @@
         var devices = hapticNode.getChildren("device");
         forindex(var i; devices)
         {
-          var name = devices[i].getNode("name").getValue();
+          var name_node = devices[i].getNode("name");
+          if(name_node == nil or name_node.getValue() == nil or name_node.getValue() == "") continue;
+          var name = name_node.getValue();
           if(name == getprop("/sim/gui/dialogs/force-feedback/selected-device")) {
             # Fill the parameters for this device
             fillParams(i);
@@ -1153,34 +1186,49 @@
       # Find the combo box for devices
       var devicesCombo = cmdarg().getNode("group[1]/combo");
 
-      var hapticNode = props.globals.getNode("/haptic", 1);
+      var show_no_devices = func {
+        devicesCombo.removeChildren("value");
+        devicesCombo.getChild("value", 0, 1).setValue("No haptic devices found");
+        setprop("/sim/gui/dialogs/force-feedback/selected-device", "");
+        set_device_controls_enabled(0);
+        gui.dialog_update("force-feedback");
+        gui.popupTip("No haptic devices found. Start fg-haptic and reopen this dialog.");
+      };
+
+      var hapticNode = props.globals.getNode("/haptic");
       if(hapticNode == nil) {
-		gui.popupTip("Haptic node not found");
-        die("No haptic devices found, is fg-haptic running?");
+        show_no_devices();
+        return;
       }
 
       var devices = hapticNode.getChildren("device");
 
-      # Remove test variables and fill with real ones
+      # Fill the device list, skipping incomplete entries.
       devicesCombo.removeChildren("value");
+      var first_device = nil;
+      var value_index = 0;
       forindex(var i; devices)
       {
-        var name = devices[i].getNode("name");
-        if(name == nil) {
-          # Might be a dummy item from generic io
-        } else {
-          name = name.getValue();
-          devicesCombo.getChild("value", i, 1).setValue(name);
+        var name_node = devices[i].getNode("name");
+        if(name_node == nil or name_node.getValue() == nil or name_node.getValue() == "")
+          continue;
 
-          # Select 1st device by default
-          if(i == 0) {
-            setprop("/sim/gui/dialogs/force-feedback/selected-device", name);
-          }
+        var name = name_node.getValue();
+        devicesCombo.getChild("value", value_index, 1).setValue(name);
+        if(first_device == nil) {
+          first_device = i;
+          setprop("/sim/gui/dialogs/force-feedback/selected-device", name);
         }
+        value_index++;
       }
 
-      # Fill the parameters for 1st device
-      fillParams(0);
+      if(first_device == nil) {
+        show_no_devices();
+        return;
+      }
+
+      set_device_controls_enabled(1);
+      fillParams(first_device);
 
     ]]></open>
 
