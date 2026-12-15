@@ -66,7 +66,7 @@ jobs:
           # Add SDL runtime DLLs.
           cp /ucrt64/bin/SDL2.dll "$PACKAGE/bin/"
           cp /ucrt64/bin/SDL3.dll "$PACKAGE/bin/"
-          cp /ucrt64/bin/libiconv-2.dll "$PACKAGE/"
+          cp /ucrt64/bin/libiconv-2.dll "$PACKAGE/bin/"
 
           # Add MinGW runtime dependencies if present.
           for dll in \
