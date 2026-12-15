@@ -16,7 +16,7 @@ Description
 This force feedback support consists of 4 components:
 - fg-haptic or fg-haptic.exe
 - gui/dialogs/force-feedback.xml and force-feedback-aircraft.xml
-- Nasal/force_feedback.nas
+- Nasal/force_feedback.nas and its configuration and force-calculation submodules
 - Protocol/ff-protocol.xml
 
 fg-haptic or fg-haptic.exe is the main program, which
@@ -25,8 +25,8 @@ supports force feedback devices through SDL 2 library.
 force-feedback.xml and force-feedback-aircraft.xml are configuration 
 dialogs to modify force feedback device settings and aircraft effects setup.
 
-force_feedback.nas calculates all the effect forces based on the 
-flight dynamiocs models etc.
+force_feedback.nas coordinates initialization and updates. Its configuration
+and force-calculation submodules handle settings persistence and force outputs.
 
 ff-protocol.xml is a generic IO protocol which fg-haptic
 uses to communicate with Flight Gear.
@@ -114,7 +114,8 @@ fg-haptic(.exe) can reside anywhere on your system.
 gui/dialogs/force-feedback.xml and force-feedback-aircraft.xml must be copied into **gui/dialogs/** directory
 inside Flight Gear's data directory.
 
-Nasal/force_feedback.nas must be copied into **Nasal/** directory
+Nasal/force_feedback.nas, Nasal/force_feedback_config.nas, and
+Nasal/force_feedback_forces.nas must be copied into the **Nasal/** directory
 inside Flight Gear's data directory.
 
 Protocol/ff-protocol.xml must be copied into **Protocol/** directory
