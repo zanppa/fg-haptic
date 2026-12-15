@@ -61,7 +61,7 @@
     <text><label>Aileron max deflection</label></text>
     <slider>
       <name>aileron-max-defl</name>
-      <property>/haptic/aircraft-setup/aileron-max-deflection</property>
+      <property>/haptic/aircraft-setup/aileron-max-deflection-deg</property>
       <min>0</min>
       <max>90</max>
       <step>0.1</step>
