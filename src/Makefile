@@ -40,8 +40,8 @@ endif
 
 all: $(TARGETS)
 
-fg-haptic$(EXE): $(srcdir)/fg-haptic.c $(srcdir)/fg-network.c $(srcdir)/fg-network.h $(srcdir)/fg-protocol.c $(srcdir)/fg-protocol.h
-	$(CC) -o $@ $(srcdir)/fg-haptic.c $(srcdir)/fg-network.c $(srcdir)/fg-protocol.c $(DEFS) $(CFLAGS) $(LIBS)
+fg-haptic$(EXE): $(srcdir)/fg-haptic.c $(srcdir)/fg-network.c $(srcdir)/fg-network.h $(srcdir)/fg-protocol.c $(srcdir)/fg-protocol.h $(srcdir)/fg-haptic-devices.c $(srcdir)/fg-haptic-devices.h
+	$(CC) -o $@ $(srcdir)/fg-haptic.c $(srcdir)/fg-network.c $(srcdir)/fg-protocol.c $(srcdir)/fg-haptic-devices.c $(DEFS) $(CFLAGS) $(LIBS)
 
 test-network$(EXE): $(srcdir)/tests/test-fg-network.c $(srcdir)/fg-network.c $(srcdir)/fg-network.h
 	$(CC) -o $@ $(srcdir)/tests/test-fg-network.c $(srcdir)/fg-network.c $(DEFS) $(CFLAGS) $(LIBS)
@@ -49,9 +49,13 @@ test-network$(EXE): $(srcdir)/tests/test-fg-network.c $(srcdir)/fg-network.c $(s
 test-protocol$(EXE): $(srcdir)/tests/test-fg-protocol.c $(srcdir)/fg-network.c $(srcdir)/fg-network.h $(srcdir)/fg-protocol.c $(srcdir)/fg-protocol.h
 	$(CC) -o $@ $(srcdir)/tests/test-fg-protocol.c $(srcdir)/fg-network.c $(srcdir)/fg-protocol.c $(DEFS) $(CFLAGS) $(LIBS)
 
-check: test-network$(EXE) test-protocol$(EXE)
+test-haptic-devices$(EXE): $(srcdir)/tests/test-fg-haptic-devices.c $(srcdir)/fg-haptic-devices.c $(srcdir)/fg-haptic-devices.h
+	$(CC) -o $@ $(srcdir)/tests/test-fg-haptic-devices.c $(srcdir)/fg-haptic-devices.c $(DEFS) $(CFLAGS) $(LIBS)
+
+check: test-network$(EXE) test-protocol$(EXE) test-haptic-devices$(EXE)
 	./test-network$(EXE)
 	./test-protocol$(EXE)
+	./test-haptic-devices$(EXE)
 
 test-haptic$(EXE): $(srcdir)/tools/test-haptic.c
 	$(CC) -o $@ $< $(DEFS) $(CFLAGS) $(LIBS)
@@ -60,7 +64,7 @@ js-send$(EXE): $(srcdir)/tools/js-send.c
 	$(CC) -o $@ $< $(DEFS) $(CFLAGS) $(LIBS)
 
 clean:
-	rm -f $(TARGETS) test-network$(EXE) test-protocol$(EXE)
+	rm -f $(TARGETS) test-network$(EXE) test-protocol$(EXE) test-haptic-devices$(EXE)
 
 distclean: clean
 	rm -f Makefile
