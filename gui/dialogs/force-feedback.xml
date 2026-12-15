@@ -1219,7 +1219,7 @@
           first_device = i;
           setprop("/sim/gui/dialogs/force-feedback/selected-device", name);
         }
-        value_index++;
+        value_index = value_index + 1;
       }
 
       if(first_device == nil) {
