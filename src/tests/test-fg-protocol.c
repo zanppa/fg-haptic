@@ -22,6 +22,7 @@ typedef struct ProtocolServer {
 	int get_count;
 	bool saw_device_name;
 	bool saw_gain;
+	bool saw_shaker_direction_degrees;
 } ProtocolServer;
 
 static int find_tcp_listener(TCPsocket *listener, Uint16 *port)
@@ -100,7 +101,7 @@ static const char *property_value(const char *command)
 	if (strstr(command, "/stick-force/z"))
 		return "-1\r\n";
 	if (strstr(command, "/stick-shaker/direction"))
-		return "1200\r\n";
+		return "12.5\r\n";
 	if (strstr(command, "/stick-shaker/period"))
 		return "250\r\n";
 	if (strstr(command, "/stick-shaker/gain"))
@@ -138,6 +139,8 @@ static int protocol_server_thread(void *data)
 			server->saw_device_name = true;
 		if (strstr(command, "/device[0]/gain "))
 			server->saw_gain = true;
+		if (strstr(command, "/device[0]/stick-shaker/direction 12.000000"))
+			server->saw_shaker_direction_degrees = true;
 		if (strncmp(command, "get ", 4) == 0) {
 			server->get_count++;
 			const char *response = property_value(command);
@@ -273,6 +276,7 @@ static int test_telnet_protocol(FgNetwork *network)
 	device.autocenter = 0.5f;
 	device.friction = 0.35f;
 	device.damping = 0.45f;
+	device.shaker_dir = 1200;
 	device.pilot_axes[0] = 0;
 	device.pilot_axes[1] = 1;
 	device.pilot_axes[2] = 2;
@@ -292,7 +296,7 @@ static int test_telnet_protocol(FgNetwork *network)
 	CHECK(device.pilot_axes[1] == -1 && device.pilot_axes[2] == 2);
 	CHECK(device.stick_axes[0] == 0 && device.stick_axes[1] == 2);
 	CHECK(device.stick_axes[2] == -1);
-	CHECK(device.shaker_dir == 1200 && device.shaker_period == 250);
+	CHECK(device.shaker_dir == 1250 && device.shaker_period == 250);
 	CHECK(device.shaker_gain == 0.45f);
 	CHECK(device.friction == 0.35f && device.damping == 0.45f);
 
@@ -300,6 +304,7 @@ static int test_telnet_protocol(FgNetwork *network)
 	CHECK(thread_status == 0);
 	CHECK(server.error == 0);
 	CHECK(server.saw_device_name && server.saw_gain);
+	CHECK(server.saw_shaker_direction_degrees);
 	CHECK(server.get_count == 20);
 	CHECK(server.command_count > server.get_count);
 
