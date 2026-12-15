@@ -93,7 +93,7 @@ var update_stick_forces = func(path) {
   var base_force = density * airspeed * airspeed;
 
   # Slip gain, unity when air stream is perpendicular to the control surfaces (slip = 0)
-  slip_gain = 1.0 - slip_gain * math.clamp(1.0 - math.cos(slip_angle), 0.0, 1.0);
+  var slip_coeff = 1.0 - slip_gain * math.clamp(1.0 - math.cos(slip_angle), 0.0, 1.0);
 
   # In normal mode the spring effect force gain depends only on
   # airspeed, density and surface area. Stick calculates the actual
@@ -106,9 +106,12 @@ var update_stick_forces = func(path) {
   # Stall condition, assuming rudder wont stall
   # A smooth "step" function going from 1 to 0 at deep stall
   # the stick forces are zero
-  var stall_coeff = (AoA / stall_AoA);
-  stall_coeff = stall_coeff * stall_coeff * stall_coeff * stall_coeff;
-  stall_coeff = math.clamp(stall_coeff, 0.0, 1.0);
+  var stall_coeff = 0.0;
+  if(stall_AoA > 0) {
+    stall_coeff = AoA / stall_AoA;
+    stall_coeff = stall_coeff * stall_coeff * stall_coeff * stall_coeff;
+    stall_coeff = math.clamp(stall_coeff, 0.0, 1.0);
+  }
 
   elevator_base_force = elevator_base_force * (1 - stall_coeff);
   aileron_base_force = aileron_base_force * (1 - stall_coeff);
@@ -141,9 +144,9 @@ var update_stick_forces = func(path) {
   elevator_angle = elevator_angle + AoA;
   rudder_angle = rudder_angle - slip_angle;
 
-  var aileron_force = aileron_base_force * math.sin(aileron_angle) * slip_gain;
+  var aileron_force = aileron_base_force * math.sin(aileron_angle) * slip_coeff;
   
-  var elevator_force = elevator_base_force * math.sin(elevator_angle) * slip_gain;
+  var elevator_force = elevator_base_force * math.sin(elevator_angle) * slip_coeff;
   elevator_force = elevator_force + g_force_gain * g_force;
 
   var rudder_force = rudder_base_force * math.sin(rudder_angle);
@@ -178,8 +181,8 @@ var update_stick_forces = func(path) {
   rudder_force = rudder_base_force * math.sin(rudder_max_deflection);
 
   # Apply effect of slip to aileron and elevator also here
-  aileron_force = aileron_force * slip_gain;
-  elevator_force = elevator_force * slip_gain;
+  aileron_force = aileron_force * slip_coeff;
+  elevator_force = elevator_force * slip_coeff;
 
   # Simulator axis, mapped to joystick axis in fg-haptic executable
   var axis_x = stick_force_path.getNode("aileron", 1);
@@ -240,6 +243,7 @@ var run_test_mode = func(path) {
   var z = 0.0;
   var shaker = 0;
 
+  if(path == nil) return;
   var stick_force_path = path.getNode("stick-force");
 
   if(test_duration < 10)
@@ -262,9 +266,12 @@ var run_test_mode = func(path) {
 
   # Set parameters
   if(stick_force_path != nil) {
-    stick_force_path.getNode("aileron").setValue(x);
-    stick_force_path.getNode("elevator").setValue(y);
-    stick_force_path.getNode("rudder").setValue(z);
+    var axis_x = stick_force_path.getNode("aileron", 1);
+    var axis_y = stick_force_path.getNode("elevator", 1);
+    var axis_z = stick_force_path.getNode("rudder", 1);
+    if(axis_x != nil) axis_x.setValue(x);
+    if(axis_y != nil) axis_y.setValue(y);
+    if(axis_z != nil) axis_z.setValue(z);
   }
   setprop("/haptic/stick-shaker/trigger", shaker);
 
