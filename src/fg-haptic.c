@@ -4,6 +4,7 @@
 #include <SDL2/SDL_haptic.h>
 #include "fg-network.h"
 #include "fg-haptic-devices.h"
+#include "fg-haptic-controller.h"
 #include "fg-protocol.h"
 
 #include <stdio.h>		/* printf */
@@ -40,11 +41,6 @@ static void request_quit(int signal)
 {
 	(void)signal;
 	quit = 1;
-}
-
-float clamp(float x, float l, float h)
-{
-	return ((x) > (h) ? (h) : ((x) < (l) ? (l) : (x)));
 }
 
 static void copy_device_to_protocol(const FgHapticDevice *device, FgProtocolDevice *protocol_device)
@@ -136,23 +132,6 @@ static int read_devices(FgNetwork *network)
 	return result;
 }
 
-void reload_effect(FgHapticDevice * device, SDL_HapticEffect * effect, int *effectId, bool run)
-{
-	if (!device->device || !device->open) {
-		printf("Error: device not open!\n");
-		return;
-	}
-
-	if (SDL_HapticUpdateEffect(device->device, *effectId, effect) < 0)
-		printf("Update error: %s\n", SDL_GetError());
-	if (run) {
-		//printf("Running effect %d\n", *effectId);
-		if (SDL_HapticRunEffect(device->device, *effectId, 1) < 0)
-			printf("Run error: %s\n", SDL_GetError());
-	}
-}
-
-
 void test_effects(void)
 {
 	unsigned int start;
@@ -191,7 +170,7 @@ void test_effects(void)
 				haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.left_coeff[2] = strength;
 				haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.right_coeff[2] = strength;
 
-				reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_SPRING], first_start);
+				fg_haptic_controller_reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_SPRING], first_start);
 
 				SDL_Delay(200);
 				first_start = false;
@@ -224,16 +203,16 @@ void test_effects(void)
 				}
 
 				if (haptic_devices.items[i].axes > 0 && haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_X] != -1) {
-					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_X].constant.level = (signed short)clamp(x, -32760.0, 32760.0);
-					reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_X], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_X], first_start);
+					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_X].constant.level = (signed short)fg_haptic_controller_clamp(x, -32760.0, 32760.0);
+					fg_haptic_controller_reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_X], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_X], first_start);
 				}
 				if (haptic_devices.items[i].axes > 1 && haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Y] != -1) {
-					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Y].constant.level = (signed short)clamp(y, -32760.0, 32760.0);
-					reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Y], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Y], first_start);
+					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Y].constant.level = (signed short)fg_haptic_controller_clamp(y, -32760.0, 32760.0);
+					fg_haptic_controller_reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Y], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Y], first_start);
 				}
 				if (haptic_devices.items[i].axes > 2 && haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Z] != -1) {
-					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Z].constant.level = (signed short)clamp(z, -32760.0, 32760.0);
-					reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Z], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Z], first_start);
+					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Z].constant.level = (signed short)fg_haptic_controller_clamp(z, -32760.0, 32760.0);
+					fg_haptic_controller_reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Z], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Z], first_start);
 				}
 				first_start = false;
 				SDL_Delay(100);
@@ -252,7 +231,7 @@ void test_effects(void)
 			getchar();
 			if (quit) break;
 
-			reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_STICK_SHAKER], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_STICK_SHAKER], true);
+			fg_haptic_controller_reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_STICK_SHAKER], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_STICK_SHAKER], true);
 
 			start = SDL_GetTicks();
 			do {
@@ -279,7 +258,7 @@ void test_effects(void)
 
 				haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_GROUND_NOTCH].periodic.period = 100 + (6000 - dt) / 15;
 
-				reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_GROUND_NOTCH], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_GROUND_NOTCH], first_start);
+				fg_haptic_controller_reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_GROUND_NOTCH], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_GROUND_NOTCH], first_start);
 
 				SDL_Delay(100);
 				first_start = false;
@@ -304,9 +283,9 @@ void test_effects(void)
 int main(int argc, char **argv)
 {
 	char *name = NULL;
-	FgHapticEffectParams *oldParams = NULL;
 	FgNetwork network_state = {0};
 	FgNetwork *network = &network_state;
+	FgHapticController controller = {0};
 	FgInputFrame new_params = {0};
 	unsigned int runtime = 0;
 	unsigned int dt = 0;
@@ -403,15 +382,10 @@ int main(int argc, char **argv)
 	if (send_devices(network) < 0)
 		goto cleanup;
 
-	// allocate memory for old param values
-	oldParams = haptic_devices.count > 0 ? (FgHapticEffectParams *) malloc(haptic_devices.count * sizeof(FgHapticEffectParams)) : NULL;
-	if (haptic_devices.count > 0 && !oldParams) {
-		printf("Fatal error: Could not allocate memory!\n");
+	if (!fg_haptic_controller_init(&controller, (size_t)haptic_devices.count)) {
+		fprintf(stderr, "Could not allocate haptic controller state\n");
 		goto cleanup;
 	}
-
-	for (int i = 0; i < haptic_devices.count; i++)
-		memset((void *)&haptic_devices.items[i].params, 0, sizeof(FgHapticEffectParams));
 
 	printf("Running...\n");
 	exit_code = EXIT_SUCCESS;
@@ -425,12 +399,6 @@ int main(int argc, char **argv)
 		runtime = SDL_GetTicks();	// Run time in ms
 		dt = runtime - dt;
 
-		// Back up old parameters
-		for (int i = 0; i < haptic_devices.count; i++) {
-			memcpy((void *)&oldParams[i], (void *)&haptic_devices.items[i].params, sizeof(FgHapticEffectParams));
-			memset((void *)&haptic_devices.items[i].params, 0, sizeof(FgHapticEffectParams));
-		}
-
 		// Read new parameters
 		old_reconf = reconf_request;
 		FgProtocolResult input_result = fg_protocol_receive_input(network, &new_params);
@@ -441,140 +409,12 @@ int main(int argc, char **argv)
 			disco_timeout = time(NULL);
 		}
 
-		// If parameters have changed, apply them
-		for (int i = 0; i < haptic_devices.count; i++) {
-			if (!haptic_devices.items[i].device || !haptic_devices.items[i].open)
-				continue;	// Break if device is not opened correctly
-
-			// Ground rumble in normal mode
-			haptic_devices.items[i].params.rumble_period = new_params.rumble_period;
-			if(haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_GROUND_NOTCH] != -1 && haptic_devices.items[i].rumble_mode == FG_HAPTIC_MODE_ALTERNATE) {
-				if (new_params.rumble_period > 0.00001) {
-					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_GROUND_NOTCH].periodic.period = new_params.rumble_period;
-					if(oldParams[i].rumble_period < 0.001) {
-						// Start the rumble effect (previously was OFF, now ON
-						reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_GROUND_NOTCH], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_GROUND_NOTCH], true);
-					} else {
-						// Update period on running effect
-						reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_GROUND_NOTCH], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_GROUND_NOTCH], false);
-					}
-				} else if(oldParams[i].rumble_period > 0.001) {
-					// Stop rumble effect on liftoff (previously effect was ON, now OFF)
-					SDL_HapticStopEffect(haptic_devices.items[i].device, haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_GROUND_NOTCH]);
-				}
-			}
-
-			// Constant forces (stick forces, pilot G forces
-			if ((haptic_devices.items[i].supported & SDL_HAPTIC_CONSTANT)) {
-				// Pilot forces
-				for(int ax = 0; ax < FG_HAPTIC_AXES; ax++) {
-					if (haptic_devices.items[i].pilot_axes[ax] >= 0 && haptic_devices.items[i].pilot_axes[ax] < haptic_devices.items[i].axes)
-						haptic_devices.items[i].params.force.f[haptic_devices.items[i].pilot_axes[ax]] += new_params.pilot[ax] * haptic_devices.items[i].pilot_gain * haptic_devices.items[i].pilot_invert[ax];
-				}
-
-				if (haptic_devices.items[i].stick_mode == FG_HAPTIC_MODE_ALTERNATE) {
-					// Stick forces with axis mapping
-					for(int ax = 0; ax < FG_HAPTIC_AXES; ax++) {
-						if (haptic_devices.items[i].stick_axes[ax] >= 0 && haptic_devices.items[i].stick_axes[ax] < haptic_devices.items[i].axes)
-							haptic_devices.items[i].params.force.f[haptic_devices.items[i].stick_axes[ax]] += new_params.stick_alt[ax] * haptic_devices.items[i].stick_gain * haptic_devices.items[i].stick_invert[ax];
-					}
-				}
-
-				for(int ax = 0; ax < FG_HAPTIC_AXES; ax++)
-					haptic_devices.items[i].params.force.f[ax] *= 32760.0;
-
-				// Low pass filter
-				float g1 = ((float)dt / (haptic_devices.items[i].lowpass + dt));
-				float g2 = (haptic_devices.items[i].lowpass / (haptic_devices.items[i].lowpass + dt));
-				for(int ax = 0; ax < FG_HAPTIC_AXES; ax++)
-					haptic_devices.items[i].params.force.f[ax] = haptic_devices.items[i].params.force.f[ax] * g1 + oldParams[i].force.f[ax] * g2;
-
-
-				// Add ground rumble in alternate mode
-				float rumble = 0.0;
-				if (new_params.rumble_period > 0.001 && haptic_devices.items[i].rumble_mode == FG_HAPTIC_MODE_NORMAL) {
-					// Add the rumble to constant force every now and then
-					if ((runtime - haptic_devices.items[i].last_rumble) > new_params.rumble_period) {
-						rumble = haptic_devices.items[i].rumble_gain * 32760.0;
-						haptic_devices.items[i].last_rumble = runtime;
-					}
-				}
-
-				// Apply the force
-				if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_X] != -1) {
-					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_X].constant.level =
-					    (signed short)clamp(haptic_devices.items[i].params.force.d.x, -32760.0, 32760.0);
-					reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_X], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_X], start_effects);
-				}
-				if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Y] != -1) {
-					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Y].constant.level =
-					    (signed short)clamp(haptic_devices.items[i].params.force.d.y + rumble, -32760.0, 32760.0);
-					reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Y], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Y], start_effects);
-				}
-				if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Z] != -1) {
-					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Z].constant.level =
-					    (signed short)clamp(haptic_devices.items[i].params.force.d.z, -32760.0, 32760.0);
-					reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Z], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Z], start_effects);
-				}
-				//printf("dt: %d  X: %.6f  Y: %.6f\n", (unsigned int)dt, haptic_devices.items[i].params.x, haptic_devices.items[i].params.y);
-				//printf("dt: %d  X: %d  Y: %d\n", (unsigned int)dt,  haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_X].constant.level, haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Y].constant.level);
-			}
-
-			// Spring effect if stick forces in normal mode
-			if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_SPRING] != -1 && haptic_devices.items[i].stick_mode == FG_HAPTIC_MODE_NORMAL) {
-				// Low pass filter coefficients
-				float g1 = ((float)dt / (haptic_devices.items[i].lowpass + dt));
-				float g2 = (haptic_devices.items[i].lowpass / (haptic_devices.items[i].lowpass + dt));
-
-				// Set center point according to trim
-				for(int j=0; j<FG_HAPTIC_AXES; j++) {
-					int ax = haptic_devices.items[i].stick_axes[j];
-
-					if (ax < 0 || ax >= FG_HAPTIC_AXES)
-						continue;
-
-					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.center[ax] = (signed short)clamp(new_params.trim[j]*32767, -32760, 32760);
-
-					// Calculate the new coefficient
-					haptic_devices.items[i].params.coeff[ax] = new_params.stick[j] * haptic_devices.items[i].stick_gain * haptic_devices.items[i].stick_invert[j];
-
-					// Apply low pass filter
-					haptic_devices.items[i].params.coeff[ax] = haptic_devices.items[i].params.coeff[ax] * g1 + oldParams[i].coeff[ax] * g2;
-
-					// Note! the axis are inverted when they come from flightgear, so invert here again (???)
-					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.left_coeff[ax] =
-						(signed short)clamp(haptic_devices.items[i].params.coeff[ax] * 32767, -32760, 32760);
-					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.right_coeff[ax] =
-						(signed short)clamp(haptic_devices.items[i].params.coeff[ax] * 32767, -32760, 32760);
-				}
-
-				reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_SPRING], start_effects);
-				//printf("dt: %d  X: %d  Y: %d\n", (unsigned int)dt,  haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.left_coeff[0], haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.left_coeff[1]);
-			}
-
-
-			// Stick shaker trigger
-			if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_STICK_SHAKER] != -1) {
-				if (new_params.shaker_trigger && !oldParams[i].shaker_trigger) {
-					reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_STICK_SHAKER], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_STICK_SHAKER], true);
-				} else if (!new_params.shaker_trigger && oldParams[i].shaker_trigger) {
-					SDL_HapticStopEffect(haptic_devices.items[i].device, haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_STICK_SHAKER]);
-				}
-				haptic_devices.items[i].params.shaker_trigger = new_params.shaker_trigger;
-			}
-
-			// Launch friction
-			if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_FRICTION] != -1 && start_effects) {
-				reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_FRICTION], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_FRICTION], true);
-			}
-
-			// Launch damping
-			if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_DAMPING] != -1 && start_effects) {
-				reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_DAMPING], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_DAMPING], true);
-			}
+		if (!fg_haptic_controller_step(&controller, &haptic_devices, &new_params,
+					       dt, runtime, start_effects)) {
+			fprintf(stderr, "Invalid haptic controller state\n");
+			exit_code = EXIT_FAILURE;
+			break;
 		}
-		// Infinite-length effects are started once after startup or reconfiguration,
-		// after every haptic device has been processed.
 		start_effects = false;
 
 		// Reconfigure the system if reconfiguration was requested
@@ -656,8 +496,7 @@ cleanup:
 		fg_network_sendf(network, "quit");
 	fg_network_close(network);
 
-	if (oldParams)
-		free(oldParams);
+	fg_haptic_controller_close(&controller);
 
 	fg_haptic_devices_close(&haptic_devices);
 
