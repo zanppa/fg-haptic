@@ -254,6 +254,8 @@ var force_feedback_config = {
       if(value != nil) haptic_node.setValue("aircraft-setup/wing-shadow-angle-deg", value);
       value = aircraft_setup.getValue("stick-shaker-AoA");
       if(value != nil) haptic_node.setValue("aircraft-setup/stick-shaker-AoA", value);
+      value = aircraft_setup.getValue("stick-shaker-airspeed");
+      if(value != nil) haptic_node.setValue("aircraft-setup/stick-shaker-airspeed", value);
 
       me.update_aircraft_setup();
     }
