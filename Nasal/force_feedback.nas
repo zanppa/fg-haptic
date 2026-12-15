@@ -35,6 +35,19 @@ var origElevatorTrim = controls.elevatorTrim;
 var origRudderTrim = controls.rudderTrim;
 
 var test_duration = 0.0;
+var missing_property_warnings = {};
+
+var getprop_or_default = func(path, default_value) {
+  var value = getprop(path);
+  if(value != nil) return value;
+
+  if(missing_property_warnings[path] == nil) {
+    missing_property_warnings[path] = 1;
+    logprint(LOG_INFO, "FG-haptic warning: missing property ", path,
+             "; using a safe default");
+  }
+  return default_value;
+};
 
 ###
 # Update different forces
@@ -47,20 +60,15 @@ var update_pilot_g = func(path) {
   # If gain is set to 0, effect is disabled so don't update
   #if(pilot_path.getNode("gain").getValue() < 0.001) return;
 
-  var pilot_x = getprop("/accelerations/pilot/x-accel-fps_sec");  # Forwards, positive towards back
-  var pilot_y = getprop("/accelerations/pilot/y-accel-fps_sec");  # Sideways, positive to right
-  var pilot_z = getprop("/accelerations/pilot/z-accel-fps_sec");  # Downwards, positive down
+  var pilot_x = getprop_or_default("/accelerations/pilot/x-accel-fps_sec", 0);
+  var pilot_y = getprop_or_default("/accelerations/pilot/y-accel-fps_sec", 0);
+  var pilot_z = getprop_or_default("/accelerations/pilot/z-accel-fps_sec", -32.174);
 
   # 1 G = 1.0 at output
 
-  if(pilot_x == nil) pilot_x = 0;
-  else pilot_x = pilot_x / 32.174;
-
-  if(pilot_y == nil) pilot_y = 0;
-  else pilot_y = pilot_y / 32.174;
-
-  if(pilot_z == nil) pilot_z = 0;
-  else pilot_z = (pilot_z + 32.174) / 32.174;
+  pilot_x = pilot_x / 32.174;
+  pilot_y = pilot_y / 32.174;
+  pilot_z = (pilot_z + 32.174) / 32.174;
 
   # TODO: Axis mapping!
   # Default mapping, in haptic +Y is backwards and +X is to the left
@@ -82,11 +90,11 @@ var update_stick_forces = func(path) {
 
   #if(stick_force_path.getNode("gain").getValue() < 0.001) return;
 
-  var airspeed = getprop("/velocities/airspeed-kt");
-  var AoA = getprop("/orientation/alpha-deg")*0.01745329; # From deg to rad
-  var slip_angle = getprop("/orientation/side-slip-deg")*0.01745329;  # From deg to rad
-  var density = getprop("/environment/density-slugft3");
-  var g_force = getprop("/accelerations/pilot/z-accel-fps_sec") + 32.174;
+  var airspeed = getprop_or_default("/velocities/airspeed-kt", 0);
+  var AoA = getprop_or_default("/orientation/alpha-deg", 0)*0.01745329;
+  var slip_angle = getprop_or_default("/orientation/side-slip-deg", 0)*0.01745329;
+  var density = getprop_or_default("/environment/density-slugft3", 0);
+  var g_force = getprop_or_default("/accelerations/pilot/z-accel-fps_sec", -32.174) + 32.174;
 
   # Basic forces from air flow, taking slip into account if desirable
   # 0.5 * air_density * airspeed^2 * drag_coeff (assuming 2) * Area
@@ -136,9 +144,12 @@ var update_stick_forces = func(path) {
   # so we need to calculate the actual force based on surface angles etc.
   # This also takes trim into account as it works as an offset to the force zero angle
 
-  var aileron_angle = (getprop("/controls/flight/aileron") + aileron_trim_prop.getValue()) * aileron_max_deflection;
-  var elevator_angle = (getprop("/controls/flight/elevator") + elevator_trim_prop.getValue()) * elevator_max_deflection;
-  var rudder_angle = (getprop("/controls/flight/rudder") + rudder_trim_prop.getValue()) * rudder_max_deflection;
+  var aileron_trim = getprop_or_default("/haptic/force-trim-aileron", 0);
+  var elevator_trim = getprop_or_default("/haptic/force-trim-elevator", 0);
+  var rudder_trim = getprop_or_default("/haptic/force-trim-rudder", 0);
+  var aileron_angle = (getprop_or_default("/controls/flight/aileron", 0) + aileron_trim) * aileron_max_deflection;
+  var elevator_angle = (getprop_or_default("/controls/flight/elevator", 0) + elevator_trim) * elevator_max_deflection;
+  var rudder_angle = (getprop_or_default("/controls/flight/rudder", 0) + rudder_trim) * rudder_max_deflection;
 
   # TODO: Check whether AoA and slip angle should be + or -!
   elevator_angle = elevator_angle + AoA;
@@ -199,11 +210,11 @@ var update_stick_forces = func(path) {
   # Trim is handled differently if normal mode is enabled
   # trim changes the stick zero offset position
   var axis_x = stick_force_path.getNode("trim-aileron", 1);
-  if(axis_x != nil) axis_x.setValue(aileron_trim_prop.getValue());
+  if(axis_x != nil) axis_x.setValue(aileron_trim);
   var axis_y = stick_force_path.getNode("trim-elevator", 1);
-  if(axis_y != nil) axis_y.setValue(-elevator_trim_prop.getValue());  # Needs to be inverted
+  if(axis_y != nil) axis_y.setValue(-elevator_trim);  # Needs to be inverted
   var axis_z = stick_force_path.getNode("trim-rudder", 1);
-  if(axis_z != nil) axis_z.setValue(rudder_trim_prop.getValue());
+  if(axis_z != nil) axis_z.setValue(rudder_trim);
 
 
   # Stick shaker, only if airspeed is > 10 knots or other predefined value
@@ -224,8 +235,8 @@ var update_ground_rumble = func(path) {
   var period = 0.0;
 
   # Only do stuff if there is weigh on wheels
-  if(getprop("/gear/gear/wow")) {
-    var groundspeed = getprop("/velocities/groundspeed-kt");
+  if(getprop_or_default("/gear/gear/wow", 0)) {
+    var groundspeed = getprop_or_default("/velocities/groundspeed-kt", 0);
     if(groundspeed > 3.0 )
       period = 40000.0 / groundspeed;
   }
@@ -527,28 +538,34 @@ var load_config_after_reconf = func {
 # Update aircraft setup from haptic tree
 var update_aircraft_setup = func {
   # Read aircraft setup
-  aileron_max_deflection = getprop("/haptic/aircraft-setup/aileron-max-deflection-deg")*0.01745329;
-  elevator_max_deflection = getprop("/haptic/aircraft-setup/elevator-max-deflection-deg")*0.01745329;
-  rudder_max_deflection = getprop("/haptic/aircraft-setup/rudder-max-deflection-deg")*0.01745329;
+  aileron_max_deflection = getprop_or_default("/haptic/aircraft-setup/aileron-max-deflection-deg",
+                                               aileron_max_deflection / 0.01745329)*0.01745329;
+  elevator_max_deflection = getprop_or_default("/haptic/aircraft-setup/elevator-max-deflection-deg",
+                                                elevator_max_deflection / 0.01745329)*0.01745329;
+  rudder_max_deflection = getprop_or_default("/haptic/aircraft-setup/rudder-max-deflection-deg",
+                                              rudder_max_deflection / 0.01745329)*0.01745329;
 
-  aileron_gain = getprop("/haptic/aircraft-setup/aileron-gain");
-  elevator_gain = getprop("/haptic/aircraft-setup/elevator-gain");
-  rudder_gain = getprop("/haptic/aircraft-setup/rudder-gain");
-  g_force_gain = getprop("/haptic/aircraft-setup/g-force-gain");
-  slip_gain = getprop("/haptic/aircraft-setup/slip-gain");
+  aileron_gain = getprop_or_default("/haptic/aircraft-setup/aileron-gain", aileron_gain);
+  elevator_gain = getprop_or_default("/haptic/aircraft-setup/elevator-gain", elevator_gain);
+  rudder_gain = getprop_or_default("/haptic/aircraft-setup/rudder-gain", rudder_gain);
+  g_force_gain = getprop_or_default("/haptic/aircraft-setup/g-force-gain", g_force_gain);
+  slip_gain = getprop_or_default("/haptic/aircraft-setup/slip-gain", slip_gain);
 
-  stall_AoA = getprop("/haptic/aircraft-setup/stall-AoA")*0.01745329;
-  pusher_start_AoA = getprop("/haptic/aircraft-setup/pusher-start-AoA")*0.01745329;
-  pusher_working_angle = getprop("/haptic/aircraft-setup/pusher-working-angle-deg")*0.01745329;
-  wing_shadow_AoA = getprop("/haptic/aircraft-setup/wing-shadow-AoA")*0.01745329;
-  wing_shadow_angle = getprop("/haptic/aircraft-setup/wing-shadow-angle-deg")*0.01745329;
-  stick_shaker_AoA = getprop("/haptic/aircraft-setup/stick-shaker-AoA")*0.01745329;
-  stick_shaker_airspeed = getprop("/haptic/aircraft-setup/stick-shaker-airspeed");
+  stall_AoA = getprop_or_default("/haptic/aircraft-setup/stall-AoA",
+                                 stall_AoA / 0.01745329)*0.01745329;
+  pusher_start_AoA = getprop_or_default("/haptic/aircraft-setup/pusher-start-AoA",
+                                        pusher_start_AoA / 0.01745329)*0.01745329;
+  pusher_working_angle = getprop_or_default("/haptic/aircraft-setup/pusher-working-angle-deg",
+                                             pusher_working_angle / 0.01745329)*0.01745329;
+  wing_shadow_AoA = getprop_or_default("/haptic/aircraft-setup/wing-shadow-AoA",
+                                       wing_shadow_AoA / 0.01745329)*0.01745329;
+  wing_shadow_angle = getprop_or_default("/haptic/aircraft-setup/wing-shadow-angle-deg",
+                                         wing_shadow_angle / 0.01745329)*0.01745329;
+  stick_shaker_AoA = getprop_or_default("/haptic/aircraft-setup/stick-shaker-AoA",
+                                        stick_shaker_AoA / 0.01745329)*0.01745329;
+  stick_shaker_airspeed = getprop_or_default("/haptic/aircraft-setup/stick-shaker-airspeed",
+                                              stick_shaker_airspeed);
 };
-
-# Read aircraft properties when fdm is ready
-_setlistener("/sim/signals/fdm-initialized", update_aircraft_setup);
-
 
 ##
 # Initialize default variables
@@ -575,6 +592,15 @@ var init_aircraft_setup = func() {
 
 var load_conf_listener = nil;
 var haptic_update_timer = nil;
+var fdm_init_listener = nil;
+
+var force_feedback_fdm_init = func {
+  update_aircraft_setup();
+  if(haptic_update_timer == nil) {
+    haptic_update_timer = maketimer(update_interval, update_forces);
+    haptic_update_timer.start();
+  }
+};
 
 ###
 # Main initialization
@@ -637,12 +663,11 @@ var force_feedback_main_init = func() {
   # Reload menu so the new item will appear
   fgcommand("reinit", props.Node.new({subsystem:"gui"}));
 
-  # Set timer for main loop
-  #settimer(update_forces, update_interval);
-  if(haptic_update_timer == nil) {
-    haptic_update_timer = maketimer(update_interval, update_forces);
-    haptic_update_timer.start();
-  }
+  # Start force updates only when FDM data is ready.
+  if(fdm_init_listener != nil) removelistener(fdm_init_listener);
+  fdm_init_listener = setlistener("/sim/signals/fdm-initialized", force_feedback_fdm_init);
+  if(getprop("/sim/signals/fdm-initialized"))
+    force_feedback_fdm_init();
 };
 
 
