@@ -7,6 +7,8 @@
 
 #include <SDL2/SDL_haptic.h>
 
+#include "fg-haptic-devices.h"
+
 #define READ_TIMEOUT_SECONDS 30
 #define MODE_OFF (-1)
 #define MODE_NORMAL 0
@@ -344,4 +346,104 @@ int fg_protocol_read_devices(FgNetwork *network, FgProtocolDevice *devices, size
 	if (fg_network_flush_udp(network) < 0)
 		return -1;
 	return network->tcp_disconnected ? -1 : 0;
+}
+
+static void copy_device_to_protocol(const FgHapticDevice *device, FgProtocolDevice *protocol_device)
+{
+	memset(protocol_device, 0, sizeof(*protocol_device));
+	snprintf(protocol_device->name, sizeof(protocol_device->name), "%s", device->name);
+	protocol_device->number = device->num;
+	protocol_device->supported = device->supported;
+	protocol_device->axes = device->axes;
+	protocol_device->num_effects = device->numEffects;
+	protocol_device->num_effects_playing = device->numEffectsPlaying;
+	protocol_device->lowpass = device->lowpass;
+	protocol_device->gain = device->gain;
+	protocol_device->autocenter = device->autocenter;
+	protocol_device->pilot_gain = device->pilot_gain;
+	protocol_device->stick_gain = device->stick_gain;
+	protocol_device->shaker_gain = device->shaker_gain;
+	protocol_device->rumble_gain = device->rumble_gain;
+	protocol_device->friction = device->friction;
+	protocol_device->damping = device->damping;
+	protocol_device->shaker_direction = device->shaker_dir;
+	protocol_device->shaker_period = device->shaker_period;
+	protocol_device->rumble_mode = device->rumble_mode;
+	protocol_device->stick_mode = device->stick_mode;
+	memcpy(protocol_device->pilot_axes, device->pilot_axes, sizeof(device->pilot_axes));
+	memcpy(protocol_device->stick_axes, device->stick_axes, sizeof(device->stick_axes));
+	memcpy(protocol_device->pilot_invert, device->pilot_invert, sizeof(device->pilot_invert));
+	memcpy(protocol_device->stick_invert, device->stick_invert, sizeof(device->stick_invert));
+}
+
+static void copy_protocol_config_to_device(const FgProtocolDevice *protocol_device,
+					   FgHapticDevice *device)
+{
+	device->lowpass = protocol_device->lowpass;
+	device->gain = protocol_device->gain;
+	device->autocenter = protocol_device->autocenter;
+	device->pilot_gain = protocol_device->pilot_gain;
+	device->stick_gain = protocol_device->stick_gain;
+	device->shaker_gain = protocol_device->shaker_gain;
+	device->rumble_gain = protocol_device->rumble_gain;
+	device->friction = protocol_device->friction;
+	device->damping = protocol_device->damping;
+	device->shaker_dir = protocol_device->shaker_direction;
+	device->shaker_period = protocol_device->shaker_period;
+	device->rumble_mode = protocol_device->rumble_mode;
+	device->stick_mode = protocol_device->stick_mode;
+	memcpy(device->pilot_axes, protocol_device->pilot_axes, sizeof(device->pilot_axes));
+	memcpy(device->stick_axes, protocol_device->stick_axes, sizeof(device->stick_axes));
+	memcpy(device->pilot_invert, protocol_device->pilot_invert, sizeof(device->pilot_invert));
+	memcpy(device->stick_invert, protocol_device->stick_invert, sizeof(device->stick_invert));
+}
+
+static FgProtocolDevice *protocol_device_snapshot(const FgHapticDevices *devices)
+{
+	FgProtocolDevice *protocol_devices;
+
+	if (devices->count == 0)
+		return NULL;
+	protocol_devices = calloc((size_t)devices->count, sizeof(*protocol_devices));
+	if (!protocol_devices)
+		return NULL;
+	for (int i = 0; i < devices->count; i++)
+		copy_device_to_protocol(&devices->items[i], &protocol_devices[i]);
+	return protocol_devices;
+}
+
+int fg_protocol_send_haptic_devices(FgNetwork *network, const FgHapticDevices *devices)
+{
+	FgProtocolDevice *protocol_devices;
+	int result;
+
+	if (!devices || devices->count < 0 || (devices->count > 0 && !devices->items))
+		return -1;
+	protocol_devices = protocol_device_snapshot(devices);
+	if (devices->count > 0 && !protocol_devices) {
+		fprintf(stderr, "Could not allocate FlightGear device data\n");
+		return -1;
+	}
+	result = fg_protocol_send_devices(network, protocol_devices, (size_t)devices->count);
+	free(protocol_devices);
+	return result;
+}
+
+int fg_protocol_read_haptic_devices(FgNetwork *network, FgHapticDevices *devices)
+{
+	FgProtocolDevice *protocol_devices;
+	int result;
+
+	if (!devices || devices->count < 0 || (devices->count > 0 && !devices->items))
+		return -1;
+	protocol_devices = protocol_device_snapshot(devices);
+	if (devices->count > 0 && !protocol_devices) {
+		fprintf(stderr, "Could not allocate FlightGear device data\n");
+		return -1;
+	}
+	result = fg_protocol_read_devices(network, protocol_devices, (size_t)devices->count);
+	for (int i = 0; i < devices->count; i++)
+		copy_protocol_config_to_device(&protocol_devices[i], &devices->items[i]);
+	free(protocol_devices);
+	return result;
 }

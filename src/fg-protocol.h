@@ -5,6 +5,8 @@
 
 #include "fg-network.h"
 
+typedef struct FgHapticDevices FgHapticDevices;
+
 #define FG_PROTOCOL_AXES 3
 #define FG_PROTOCOL_NAME_SIZE 31
 
@@ -57,5 +59,7 @@ FgProtocolResult fg_protocol_receive_input(FgNetwork *network, FgInputFrame *fra
 
 int fg_protocol_send_devices(FgNetwork *network, const FgProtocolDevice *devices, size_t count);
 int fg_protocol_read_devices(FgNetwork *network, FgProtocolDevice *devices, size_t count);
+int fg_protocol_send_haptic_devices(FgNetwork *network, const FgHapticDevices *devices);
+int fg_protocol_read_haptic_devices(FgNetwork *network, FgHapticDevices *devices);
 
 #endif

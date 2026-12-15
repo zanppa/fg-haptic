@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <signal.h>
 
 #include "fg-haptic-devices.h"
 #include "fg-protocol.h"
@@ -43,6 +44,8 @@ bool fg_haptic_controller_step(FgHapticController *controller,
 			       unsigned int dt,
 			       unsigned int runtime,
 			       bool start_effects);
+void fg_haptic_controller_test_effects(FgHapticDevices *devices,
+				       const volatile sig_atomic_t *stop_requested);
 
 float fg_haptic_controller_clamp(float value, float low, float high);
 

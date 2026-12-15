@@ -1,4 +1,5 @@
 #include "../fg-protocol.h"
+#include "../fg-haptic-devices.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -91,7 +92,7 @@ static const char *property_value(const char *command)
 	if (strstr(command, "/pilot/y"))
 		return "-1\r\n";
 	if (strstr(command, "/pilot/z"))
-		return "2\r\n";
+		return "99\r\n";
 	if (strstr(command, "/stick-force/x"))
 		return "0\r\n";
 	if (strstr(command, "/stick-force/y"))
@@ -107,9 +108,9 @@ static const char *property_value(const char *command)
 	if (strstr(command, "/autocenter"))
 		return "0.4\r\n";
 	if (strstr(command, "/friction"))
-		return "0.2\r\n";
+		return "nan\r\n";
 	if (strstr(command, "/damping"))
-		return "0.3\r\n";
+		return "1.5\r\n";
 	if (strstr(command, "/gain"))
 		return "0.8\r\n";
 	return "0\r\n";
@@ -160,6 +161,9 @@ static int test_input_parser(void)
 	const char missing_field[] = "2|0.1|0.2|0.3|0.4|0.5|0.6|0.7|0.8|0.9|-0.1|-0.2|-0.3|1";
 	const char out_of_range[] = "2|10.1|0.2|0.3|0.4|0.5|0.6|0.7|0.8|0.9|-0.1|-0.2|-0.3|1|250";
 	const char non_finite[] = "2|nan|0.2|0.3|0.4|0.5|0.6|0.7|0.8|0.9|-0.1|-0.2|-0.3|1|250";
+	const char invalid_reconfigure[] = "3|0|0|0|0|0|0|0|0|0|0|0|0|0|250";
+	const char invalid_trigger[] = "2|0|0|0|0|0|0|0|0|0|0|0|0|2|250";
+	const char invalid_period[] = "2|0|0|0|0|0|0|0|0|0|0|0|0|0|65536";
 
 	CHECK(fg_protocol_parse_input(valid, &frame) == FG_PROTOCOL_FRAME);
 	CHECK(frame.reconfigure == 2);
@@ -173,6 +177,10 @@ static int test_input_parser(void)
 	CHECK(frame.pilot[0] == 4.0f);
 	CHECK(fg_protocol_parse_input(out_of_range, &frame) == FG_PROTOCOL_ERROR);
 	CHECK(fg_protocol_parse_input(non_finite, &frame) == FG_PROTOCOL_ERROR);
+	CHECK(fg_protocol_parse_input(invalid_reconfigure, &frame) == FG_PROTOCOL_ERROR);
+	CHECK(fg_protocol_parse_input(invalid_trigger, &frame) == FG_PROTOCOL_ERROR);
+	CHECK(fg_protocol_parse_input(invalid_period, &frame) == FG_PROTOCOL_ERROR);
+	CHECK(frame.pilot[0] == 4.0f);
 	CHECK(fg_protocol_parse_input(NULL, &frame) == FG_PROTOCOL_ERROR);
 	return 0;
 }
@@ -236,7 +244,8 @@ static int test_udp_protocol(FgNetwork *network)
 static int test_telnet_protocol(FgNetwork *network)
 {
 	ProtocolServer server = {0};
-	FgProtocolDevice device = {0};
+	FgHapticDevice device = {0};
+	FgHapticDevices devices = {0};
 	TCPsocket listener = NULL;
 	Uint16 port;
 	IPaddress loopback;
@@ -251,16 +260,19 @@ static int test_telnet_protocol(FgNetwork *network)
 	CHECK(SDLNet_ResolveHost(&loopback, "127.0.0.1", port) == 0);
 	CHECK(fg_network_connect_tcp(network, loopback.host, port) == 0);
 
+	fg_haptic_device_init_defaults(&device, 1, 3);
+	devices.items = &device;
+	devices.count = 1;
 	snprintf(device.name, sizeof(device.name), "Test haptic device");
-	device.number = 1;
 	device.supported = SDL_HAPTIC_CONSTANT | SDL_HAPTIC_SINE | SDL_HAPTIC_GAIN |
 		SDL_HAPTIC_AUTOCENTER | SDL_HAPTIC_FRICTION | SDL_HAPTIC_DAMPER;
-	device.axes = 3;
-	device.num_effects = 8;
-	device.num_effects_playing = 2;
+	device.numEffects = 8;
+	device.numEffectsPlaying = 2;
 	device.lowpass = 15.0f;
 	device.gain = 0.5f;
 	device.autocenter = 0.5f;
+	device.friction = 0.35f;
+	device.damping = 0.45f;
 	device.pilot_axes[0] = 0;
 	device.pilot_axes[1] = 1;
 	device.pilot_axes[2] = 2;
@@ -270,8 +282,8 @@ static int test_telnet_protocol(FgNetwork *network)
 	device.stick_axes[2] = 2;
 	device.stick_invert[0] = device.stick_invert[1] = device.stick_invert[2] = 1;
 
-	CHECK(fg_protocol_send_devices(network, &device, 1) == 0);
-	CHECK(fg_protocol_read_devices(network, &device, 1) == 0);
+	CHECK(fg_protocol_send_haptic_devices(network, &devices) == 0);
+	CHECK(fg_protocol_read_haptic_devices(network, &devices) == 0);
 	CHECK(device.lowpass == 25.0f);
 	CHECK(device.gain == 0.8f && device.autocenter == 0.4f);
 	CHECK(device.pilot_gain == 0.7f && device.stick_gain == 0.6f);
@@ -280,8 +292,9 @@ static int test_telnet_protocol(FgNetwork *network)
 	CHECK(device.pilot_axes[1] == -1 && device.pilot_axes[2] == 2);
 	CHECK(device.stick_axes[0] == 0 && device.stick_axes[1] == 2);
 	CHECK(device.stick_axes[2] == -1);
-	CHECK(device.shaker_direction == 1200 && device.shaker_period == 250);
-	CHECK(device.shaker_gain == 0.45f && device.friction == 0.2f && device.damping == 0.3f);
+	CHECK(device.shaker_dir == 1200 && device.shaker_period == 250);
+	CHECK(device.shaker_gain == 0.45f);
+	CHECK(device.friction == 0.35f && device.damping == 0.45f);
 
 	SDL_WaitThread(thread, &thread_status);
 	CHECK(thread_status == 0);

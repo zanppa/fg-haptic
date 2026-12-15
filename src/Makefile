@@ -46,8 +46,8 @@ fg-haptic$(EXE): $(srcdir)/fg-haptic.c $(srcdir)/fg-network.c $(srcdir)/fg-netwo
 test-network$(EXE): $(srcdir)/tests/test-fg-network.c $(srcdir)/fg-network.c $(srcdir)/fg-network.h
 	$(CC) -o $@ $(srcdir)/tests/test-fg-network.c $(srcdir)/fg-network.c $(DEFS) $(CFLAGS) $(LIBS)
 
-test-protocol$(EXE): $(srcdir)/tests/test-fg-protocol.c $(srcdir)/fg-network.c $(srcdir)/fg-network.h $(srcdir)/fg-protocol.c $(srcdir)/fg-protocol.h
-	$(CC) -o $@ $(srcdir)/tests/test-fg-protocol.c $(srcdir)/fg-network.c $(srcdir)/fg-protocol.c $(DEFS) $(CFLAGS) $(LIBS)
+test-protocol$(EXE): $(srcdir)/tests/test-fg-protocol.c $(srcdir)/fg-network.c $(srcdir)/fg-network.h $(srcdir)/fg-protocol.c $(srcdir)/fg-protocol.h $(srcdir)/fg-haptic-devices.c $(srcdir)/fg-haptic-devices.h
+	$(CC) -o $@ $(srcdir)/tests/test-fg-protocol.c $(srcdir)/fg-network.c $(srcdir)/fg-protocol.c $(srcdir)/fg-haptic-devices.c $(DEFS) $(CFLAGS) $(LIBS)
 
 test-haptic-devices$(EXE): $(srcdir)/tests/test-fg-haptic-devices.c $(srcdir)/fg-haptic-devices.c $(srcdir)/fg-haptic-devices.h
 	$(CC) -o $@ $(srcdir)/tests/test-fg-haptic-devices.c $(srcdir)/fg-haptic-devices.c $(DEFS) $(CFLAGS) $(LIBS)

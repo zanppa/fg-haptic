@@ -2,6 +2,8 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <math.h>
+#include <signal.h>
 #include <string.h>
 
 #include <SDL2/SDL.h>
@@ -258,4 +260,152 @@ bool fg_haptic_controller_step(FgHapticController *controller,
 		controller->previous_params[i] = device->params;
 	}
 	return true;
+}
+
+void fg_haptic_controller_test_effects(FgHapticDevices *devices,
+					       const volatile sig_atomic_t *stop_requested)
+{
+	if (!devices || devices->count < 0 || (devices->count > 0 && !devices->items))
+		return;
+	FgHapticDevice *items = devices->items;
+	int device_count = devices->count;
+	unsigned int start;
+	unsigned int runtime = 0.0;
+	unsigned int dt;
+	bool first_start = true;
+
+	for (int i = 0; i < device_count && (!stop_requested || !*stop_requested); i++) {
+		printf("\nTesting device number %d, %s.\n", i + 1, items[i].name);
+		printf("HOLD FIRMLY TO YOUR JOYSTICK DURING THE TEST!\n\n");
+
+		if (items[i].effectId[FG_HAPTIC_EFFECT_SPRING] != -1) {
+			signed short strength = 0;
+
+			printf("Press [enter] to start spring test (10000 seconds).\n");
+			getchar();
+			if (stop_requested && *stop_requested) break;
+
+			first_start = true;
+			start = SDL_GetTicks();
+			do {
+				runtime = SDL_GetTicks();
+				dt = runtime - start;
+
+				if(dt < 3000) strength = 0;
+				else if(dt < 6000) strength = 32760;
+				else if(dt < 9000) strength = 16000;
+				else strength = 32760;
+
+				printf("Coeff: %d\n", strength);
+
+				items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.left_coeff[0] = strength;
+				items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.right_coeff[0] = strength;
+				items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.left_coeff[1] = strength;
+				items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.right_coeff[1] = strength;
+				items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.left_coeff[2] = strength;
+				items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.right_coeff[2] = strength;
+
+				fg_haptic_controller_reload_effect(&items[i], &items[i].effect[FG_HAPTIC_EFFECT_SPRING], &items[i].effectId[FG_HAPTIC_EFFECT_SPRING], first_start);
+
+				SDL_Delay(200);
+				first_start = false;
+			} while (runtime < start + 10000 && (!stop_requested || !*stop_requested));
+
+			if (items[i].effectId[FG_HAPTIC_EFFECT_SPRING] != -1) SDL_HapticStopEffect(items[i].device, items[i].effectId[FG_HAPTIC_EFFECT_SPRING]);
+			if (stop_requested && *stop_requested) break;
+
+		} else
+			printf("Skipping spring test: Not supported or effect creation was failed\n");
+
+
+		if (items[i].supported & SDL_HAPTIC_CONSTANT) {
+			printf("Press [enter] to start constant force test (6 seconds).\n");
+			getchar();
+			if (stop_requested && *stop_requested) break;
+
+			first_start = true;
+			start = SDL_GetTicks();
+			do {
+				runtime = SDL_GetTicks();
+				dt = runtime - start;
+
+				float x = cos(3.14159 * dt / 3000.0) * 32760.0;
+				float y = sin(3.14159 * dt / 3000.0) * 32760.0;
+				float z = sin(3.14159 * dt / 3000.0) * 32760.0;
+
+				if (runtime > start + 6000) {
+					x = y = z = 0.0;
+				}
+
+				if (items[i].axes > 0 && items[i].effectId[FG_HAPTIC_EFFECT_CONST_X] != -1) {
+					items[i].effect[FG_HAPTIC_EFFECT_CONST_X].constant.level = (signed short)fg_haptic_controller_clamp(x, -32760.0, 32760.0);
+					fg_haptic_controller_reload_effect(&items[i], &items[i].effect[FG_HAPTIC_EFFECT_CONST_X], &items[i].effectId[FG_HAPTIC_EFFECT_CONST_X], first_start);
+				}
+				if (items[i].axes > 1 && items[i].effectId[FG_HAPTIC_EFFECT_CONST_Y] != -1) {
+					items[i].effect[FG_HAPTIC_EFFECT_CONST_Y].constant.level = (signed short)fg_haptic_controller_clamp(y, -32760.0, 32760.0);
+					fg_haptic_controller_reload_effect(&items[i], &items[i].effect[FG_HAPTIC_EFFECT_CONST_Y], &items[i].effectId[FG_HAPTIC_EFFECT_CONST_Y], first_start);
+				}
+				if (items[i].axes > 2 && items[i].effectId[FG_HAPTIC_EFFECT_CONST_Z] != -1) {
+					items[i].effect[FG_HAPTIC_EFFECT_CONST_Z].constant.level = (signed short)fg_haptic_controller_clamp(z, -32760.0, 32760.0);
+					fg_haptic_controller_reload_effect(&items[i], &items[i].effect[FG_HAPTIC_EFFECT_CONST_Z], &items[i].effectId[FG_HAPTIC_EFFECT_CONST_Z], first_start);
+				}
+				first_start = false;
+				SDL_Delay(100);
+			} while (runtime < start + 6500 && (!stop_requested || !*stop_requested));
+
+			if (items[i].effectId[FG_HAPTIC_EFFECT_CONST_X] != -1) SDL_HapticStopEffect(items[i].device, items[i].effectId[FG_HAPTIC_EFFECT_CONST_X]);
+			if (items[i].effectId[FG_HAPTIC_EFFECT_CONST_Y] != -1) SDL_HapticStopEffect(items[i].device, items[i].effectId[FG_HAPTIC_EFFECT_CONST_Y]);
+			if (items[i].effectId[FG_HAPTIC_EFFECT_CONST_Z] != -1) SDL_HapticStopEffect(items[i].device, items[i].effectId[FG_HAPTIC_EFFECT_CONST_Z]);
+			if (stop_requested && *stop_requested) break;
+
+		} else
+			printf("Skipping constant force test: Not supported or effect creation was failed\n");
+
+		if ((items[i].supported & SDL_HAPTIC_SINE) && items[i].effectId[FG_HAPTIC_EFFECT_STICK_SHAKER] != -1) {
+			printf("Press [enter] to start rumble test (2 seconds).\n");
+			getchar();
+			if (stop_requested && *stop_requested) break;
+
+			fg_haptic_controller_reload_effect(&items[i], &items[i].effect[FG_HAPTIC_EFFECT_STICK_SHAKER], &items[i].effectId[FG_HAPTIC_EFFECT_STICK_SHAKER], true);
+
+			start = SDL_GetTicks();
+			do {
+				runtime = SDL_GetTicks();
+				SDL_Delay(100);
+			} while (runtime < start + 2000 && (!stop_requested || !*stop_requested));
+
+			if (items[i].effectId[FG_HAPTIC_EFFECT_STICK_SHAKER] != -1) SDL_HapticStopEffect(items[i].device, items[i].effectId[FG_HAPTIC_EFFECT_STICK_SHAKER]);
+			if (stop_requested && *stop_requested) break;
+
+		} else
+			printf("Skipping rumble test: Not supported or effect creation was failed\n");
+
+		if (items[i].effectId[FG_HAPTIC_EFFECT_GROUND_NOTCH] != -1) {
+			printf("Press [enter] to start ground notch test (6 seconds).\n");
+			getchar();
+			if (stop_requested && *stop_requested) break;
+
+			first_start = true;
+			start = SDL_GetTicks();
+			do {
+				runtime = SDL_GetTicks();
+				dt = runtime - start;
+
+				items[i].effect[FG_HAPTIC_EFFECT_GROUND_NOTCH].periodic.period = 100 + (6000 - dt) / 15;
+
+				fg_haptic_controller_reload_effect(&items[i], &items[i].effect[FG_HAPTIC_EFFECT_GROUND_NOTCH], &items[i].effectId[FG_HAPTIC_EFFECT_GROUND_NOTCH], first_start);
+
+				SDL_Delay(100);
+				first_start = false;
+			} while (runtime < start + 6000 && (!stop_requested || !*stop_requested));
+
+			if (items[i].effectId[FG_HAPTIC_EFFECT_GROUND_NOTCH] != -1) SDL_HapticStopEffect(items[i].device, items[i].effectId[FG_HAPTIC_EFFECT_GROUND_NOTCH]);
+			if (stop_requested && *stop_requested) break;
+
+		} else
+			printf("Skipping rumble test: Not supported or effect creation was failed\n");
+
+	}
+
+	printf("\nTest done!\n");
 }

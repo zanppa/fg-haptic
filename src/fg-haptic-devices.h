@@ -88,6 +88,7 @@ typedef struct FgHapticDevices {
 void fg_haptic_device_init_defaults(FgHapticDevice *device, unsigned int number, unsigned int axes);
 bool fg_haptic_devices_open(FgHapticDevices *devices);
 void fg_haptic_devices_close(FgHapticDevices *devices);
+void fg_haptic_devices_stop_all(FgHapticDevices *devices);
 void fg_haptic_devices_create_effects(FgHapticDevices *devices);
 
 #endif

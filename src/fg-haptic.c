@@ -1,30 +1,16 @@
-// Haptic
 #include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdbool.h>
+#include <signal.h>
+#include <time.h>
+
 #include <SDL2/SDL.h>
-#include <SDL2/SDL_haptic.h>
+
 #include "fg-network.h"
 #include "fg-haptic-devices.h"
 #include "fg-haptic-controller.h"
 #include "fg-protocol.h"
-
-#include <stdio.h>		/* printf */
-#include <string.h>		/* strstr */
-#include <ctype.h>		/* isdigit */
-
-#include <stdbool.h>		/* bool */
-#include <math.h>
-#include <stdint.h>
-
-#include <signal.h>
-
-#include <time.h>
-
-/* From fgfsclient */
-#include <errno.h>
-#include <unistd.h>
-#include <sys/types.h>
-#include <sys/time.h>
-#include <stdarg.h>
 
 /* #define DFLTHOST        "localhost" */
 #define DFLTPORT        5401
@@ -41,238 +27,6 @@ static void request_quit(int signal)
 {
 	(void)signal;
 	quit = 1;
-}
-
-static void copy_device_to_protocol(const FgHapticDevice *device, FgProtocolDevice *protocol_device)
-{
-	memset(protocol_device, 0, sizeof(*protocol_device));
-	snprintf(protocol_device->name, sizeof(protocol_device->name), "%s", device->name);
-	protocol_device->number = device->num;
-	protocol_device->supported = device->supported;
-	protocol_device->axes = device->axes;
-	protocol_device->num_effects = device->numEffects;
-	protocol_device->num_effects_playing = device->numEffectsPlaying;
-	protocol_device->lowpass = device->lowpass;
-	protocol_device->gain = device->gain;
-	protocol_device->autocenter = device->autocenter;
-	protocol_device->pilot_gain = device->pilot_gain;
-	protocol_device->stick_gain = device->stick_gain;
-	protocol_device->shaker_gain = device->shaker_gain;
-	protocol_device->rumble_gain = device->rumble_gain;
-	protocol_device->friction = device->friction;
-	protocol_device->damping = device->damping;
-	protocol_device->shaker_direction = device->shaker_dir;
-	protocol_device->shaker_period = device->shaker_period;
-	protocol_device->rumble_mode = device->rumble_mode;
-	protocol_device->stick_mode = device->stick_mode;
-	memcpy(protocol_device->pilot_axes, device->pilot_axes, sizeof(device->pilot_axes));
-	memcpy(protocol_device->stick_axes, device->stick_axes, sizeof(device->stick_axes));
-	memcpy(protocol_device->pilot_invert, device->pilot_invert, sizeof(device->pilot_invert));
-	memcpy(protocol_device->stick_invert, device->stick_invert, sizeof(device->stick_invert));
-}
-
-static void copy_protocol_config_to_device(const FgProtocolDevice *protocol_device, FgHapticDevice *device)
-{
-	device->lowpass = protocol_device->lowpass;
-	device->gain = protocol_device->gain;
-	device->autocenter = protocol_device->autocenter;
-	device->pilot_gain = protocol_device->pilot_gain;
-	device->stick_gain = protocol_device->stick_gain;
-	device->shaker_gain = protocol_device->shaker_gain;
-	device->rumble_gain = protocol_device->rumble_gain;
-	device->friction = protocol_device->friction;
-	device->damping = protocol_device->damping;
-	device->shaker_dir = protocol_device->shaker_direction;
-	device->shaker_period = protocol_device->shaker_period;
-	device->rumble_mode = protocol_device->rumble_mode;
-	device->stick_mode = protocol_device->stick_mode;
-	memcpy(device->pilot_axes, protocol_device->pilot_axes, sizeof(device->pilot_axes));
-	memcpy(device->stick_axes, protocol_device->stick_axes, sizeof(device->stick_axes));
-	memcpy(device->pilot_invert, protocol_device->pilot_invert, sizeof(device->pilot_invert));
-	memcpy(device->stick_invert, protocol_device->stick_invert, sizeof(device->stick_invert));
-}
-
-static FgProtocolDevice *protocol_device_snapshot(void)
-{
-	FgProtocolDevice *protocol_devices;
-
-	if (haptic_devices.count == 0)
-		return NULL;
-	protocol_devices = calloc((size_t)haptic_devices.count, sizeof(*protocol_devices));
-	if (!protocol_devices)
-		return NULL;
-	for (int i = 0; i < haptic_devices.count; i++)
-		copy_device_to_protocol(&haptic_devices.items[i], &protocol_devices[i]);
-	return protocol_devices;
-}
-
-static int send_devices(FgNetwork *network)
-{
-	FgProtocolDevice *protocol_devices = protocol_device_snapshot();
-	if (haptic_devices.count > 0 && !protocol_devices) {
-		fprintf(stderr, "Could not allocate FlightGear device data\n");
-		return -1;
-	}
-	int result = fg_protocol_send_devices(network, protocol_devices, (size_t)haptic_devices.count);
-	free(protocol_devices);
-	return result;
-}
-
-static int read_devices(FgNetwork *network)
-{
-	FgProtocolDevice *protocol_devices = protocol_device_snapshot();
-	if (haptic_devices.count > 0 && !protocol_devices) {
-		fprintf(stderr, "Could not allocate FlightGear device data\n");
-		return -1;
-	}
-	int result = fg_protocol_read_devices(network, protocol_devices, (size_t)haptic_devices.count);
-	for (int i = 0; i < haptic_devices.count; i++)
-		copy_protocol_config_to_device(&protocol_devices[i], &haptic_devices.items[i]);
-	free(protocol_devices);
-	return result;
-}
-
-void test_effects(void)
-{
-	unsigned int start;
-	unsigned int runtime = 0.0;
-	unsigned int dt;
-	bool first_start = true;
-
-	for (int i = 0; i < haptic_devices.count && !quit; i++) {
-		printf("\nTesting device number %d, %s.\n", i + 1, haptic_devices.items[i].name);
-		printf("HOLD FIRMLY TO YOUR JOYSTICK DURING THE TEST!\n\n");
-
-		if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_SPRING] != -1) {
-			signed short strength = 0;
-
-			printf("Press [enter] to start spring test (10000 seconds).\n");
-			getchar();
-			if (quit) break;
-
-			first_start = true;
-			start = SDL_GetTicks();
-			do {
-				runtime = SDL_GetTicks();
-				dt = runtime - start;
-
-				if(dt < 3000) strength = 0;
-				else if(dt < 6000) strength = 32760;
-				else if(dt < 9000) strength = 16000;
-				else strength = 32760;
-
-				printf("Coeff: %d\n", strength);
-
-				haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.left_coeff[0] = strength;
-				haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.right_coeff[0] = strength;
-				haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.left_coeff[1] = strength;
-				haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.right_coeff[1] = strength;
-				haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.left_coeff[2] = strength;
-				haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.right_coeff[2] = strength;
-
-				fg_haptic_controller_reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_SPRING], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_SPRING], first_start);
-
-				SDL_Delay(200);
-				first_start = false;
-			} while (runtime < start + 10000 && !quit);
-
-			if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_SPRING] != -1) SDL_HapticStopEffect(haptic_devices.items[i].device, haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_SPRING]);
-			if (quit) break;
-
-		} else
-			printf("Skipping spring test: Not supported or effect creation was failed\n");
-
-
-		if (haptic_devices.items[i].supported & SDL_HAPTIC_CONSTANT) {
-			printf("Press [enter] to start constant force test (6 seconds).\n");
-			getchar();
-			if (quit) break;
-
-			first_start = true;
-			start = SDL_GetTicks();
-			do {
-				runtime = SDL_GetTicks();
-				dt = runtime - start;
-
-				float x = cos(3.14159 * dt / 3000.0) * 32760.0;
-				float y = sin(3.14159 * dt / 3000.0) * 32760.0;
-				float z = sin(3.14159 * dt / 3000.0) * 32760.0;
-
-				if (runtime > start + 6000) {
-					x = y = z = 0.0;
-				}
-
-				if (haptic_devices.items[i].axes > 0 && haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_X] != -1) {
-					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_X].constant.level = (signed short)fg_haptic_controller_clamp(x, -32760.0, 32760.0);
-					fg_haptic_controller_reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_X], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_X], first_start);
-				}
-				if (haptic_devices.items[i].axes > 1 && haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Y] != -1) {
-					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Y].constant.level = (signed short)fg_haptic_controller_clamp(y, -32760.0, 32760.0);
-					fg_haptic_controller_reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Y], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Y], first_start);
-				}
-				if (haptic_devices.items[i].axes > 2 && haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Z] != -1) {
-					haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Z].constant.level = (signed short)fg_haptic_controller_clamp(z, -32760.0, 32760.0);
-					fg_haptic_controller_reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_CONST_Z], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Z], first_start);
-				}
-				first_start = false;
-				SDL_Delay(100);
-			} while (runtime < start + 6500 && !quit);
-
-			if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_X] != -1) SDL_HapticStopEffect(haptic_devices.items[i].device, haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_X]);
-			if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Y] != -1) SDL_HapticStopEffect(haptic_devices.items[i].device, haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Y]);
-			if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Z] != -1) SDL_HapticStopEffect(haptic_devices.items[i].device, haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_CONST_Z]);
-			if (quit) break;
-
-		} else
-			printf("Skipping constant force test: Not supported or effect creation was failed\n");
-
-		if ((haptic_devices.items[i].supported & SDL_HAPTIC_SINE) && haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_STICK_SHAKER] != -1) {
-			printf("Press [enter] to start rumble test (2 seconds).\n");
-			getchar();
-			if (quit) break;
-
-			fg_haptic_controller_reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_STICK_SHAKER], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_STICK_SHAKER], true);
-
-			start = SDL_GetTicks();
-			do {
-				runtime = SDL_GetTicks();
-				SDL_Delay(100);
-			} while (runtime < start + 2000 && !quit);
-
-			if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_STICK_SHAKER] != -1) SDL_HapticStopEffect(haptic_devices.items[i].device, haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_STICK_SHAKER]);
-			if (quit) break;
-
-		} else
-			printf("Skipping rumble test: Not supported or effect creation was failed\n");
-
-		if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_GROUND_NOTCH] != -1) {
-			printf("Press [enter] to start ground notch test (6 seconds).\n");
-			getchar();
-			if (quit) break;
-
-			first_start = true;
-			start = SDL_GetTicks();
-			do {
-				runtime = SDL_GetTicks();
-				dt = runtime - start;
-
-				haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_GROUND_NOTCH].periodic.period = 100 + (6000 - dt) / 15;
-
-				fg_haptic_controller_reload_effect(&haptic_devices.items[i], &haptic_devices.items[i].effect[FG_HAPTIC_EFFECT_GROUND_NOTCH], &haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_GROUND_NOTCH], first_start);
-
-				SDL_Delay(100);
-				first_start = false;
-			} while (runtime < start + 6000 && !quit);
-
-			if (haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_GROUND_NOTCH] != -1) SDL_HapticStopEffect(haptic_devices.items[i].device, haptic_devices.items[i].effectId[FG_HAPTIC_EFFECT_GROUND_NOTCH]);
-			if (quit) break;
-
-		} else
-			printf("Skipping rumble test: Not supported or effect creation was failed\n");
-
-	}
-
-	printf("\nTest done!\n");
 }
 
 /**
@@ -339,7 +93,7 @@ int main(int argc, char **argv)
 	fg_haptic_devices_create_effects(&haptic_devices);
 
 	if (test_mode) {
-		test_effects();
+		fg_haptic_controller_test_effects(&haptic_devices, &quit);
 		exit_code = EXIT_SUCCESS;
 		goto cleanup;
 	}
@@ -379,7 +133,7 @@ int main(int argc, char **argv)
 	fg_network_sendf(network, "data");
 
 	// send the devices to flightgear
-	if (send_devices(network) < 0)
+	if (fg_protocol_send_haptic_devices(network, &haptic_devices) < 0)
 		goto cleanup;
 
 	if (!fg_haptic_controller_init(&controller, (size_t)haptic_devices.count)) {
@@ -421,17 +175,15 @@ int main(int argc, char **argv)
 		//printf("%d %d\n", reconf_request, old_reconf);
 		if (reconf_request && !old_reconf) {
 			// Stop all effects from playing when reconfiguring
-			for(int i = 0; i < haptic_devices.count; i++)
-				if (haptic_devices.items[i].device && haptic_devices.items[i].open)
-					SDL_HapticStopAll(haptic_devices.items[i].device);
+			fg_haptic_devices_stop_all(&haptic_devices);
 
-			if (reconf_request > 1 && send_devices(network) < 0) {
+			if (reconf_request > 1 && fg_protocol_send_haptic_devices(network, &haptic_devices) < 0) {
 				exit_code = EXIT_FAILURE;
 				break;
 			}
 
 			reconf_request = 0;
-			if (read_devices(network) < 0) {
+			if (fg_protocol_read_haptic_devices(network, &haptic_devices) < 0) {
 				exit_code = EXIT_FAILURE;
 				break;
 			}
@@ -449,9 +201,7 @@ int main(int argc, char **argv)
 			fg_network_disconnect_tcp(network);
 
 			// Stop all effects from playing
-			for(int i = 0; i < haptic_devices.count; i++)
-				if (haptic_devices.items[i].device && haptic_devices.items[i].open)
-					SDL_HapticStopAll(haptic_devices.items[i].device);
+			fg_haptic_devices_stop_all(&haptic_devices);
 
 			while (!quit) {
 				fgfs_address = fg_network_wait_for_peer(network, FG_NETWORK_CONNECT_TIMEOUT_SECONDS, &quit);
@@ -474,7 +224,7 @@ int main(int argc, char **argv)
 			fg_network_sendf(network, "data");
 
 			// send the devices to flightgear
-			if (send_devices(network) < 0) {
+			if (fg_protocol_send_haptic_devices(network, &haptic_devices) < 0) {
 				exit_code = EXIT_FAILURE;
 				break;
 			}

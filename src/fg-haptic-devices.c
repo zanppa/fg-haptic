@@ -146,6 +146,16 @@ void fg_haptic_devices_close(FgHapticDevices *devices)
 	devices->count = 0;
 }
 
+void fg_haptic_devices_stop_all(FgHapticDevices *devices)
+{
+	if (!devices || devices->count < 0 || (devices->count > 0 && !devices->items))
+		return;
+	for (int i = 0; i < devices->count; i++) {
+		if (devices->items[i].device && devices->items[i].open)
+			SDL_HapticStopAll(devices->items[i].device);
+	}
+}
+
 void fg_haptic_devices_create_effects(FgHapticDevices *devices)
 {
 	if (!devices || (devices->count > 0 && !devices->items))
