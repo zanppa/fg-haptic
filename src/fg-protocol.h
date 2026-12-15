@@ -44,7 +44,7 @@ typedef struct FgProtocolDevice {
 	float friction;
 	float damping;
 
-	unsigned short shaker_direction;
+	float shaker_direction;
 	unsigned short shaker_period;
 	signed char rumble_mode;
 	signed char stick_mode;

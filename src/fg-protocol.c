@@ -286,8 +286,8 @@ int fg_protocol_read_devices(FgNetwork *network, FgProtocolDevice *devices, size
 		if (device->supported & SDL_HAPTIC_SINE) {
 			GET_VALUE("get /haptic/device[%d]/stick-shaker/direction", index);
 			if (response && sscanf(response, "%f", &value) == 1 &&
-			    finite_range(value, 0.0f, 36000.0f))
-				device->shaker_direction = (unsigned short)value;
+			    finite_range(value, 0.0f, 360.0f))
+				device->shaker_direction = value;
 			GET_VALUE("get /haptic/device[%d]/stick-shaker/period", index);
 			if (response && sscanf(response, "%f", &value) == 1 &&
 			    finite_range(value, 1.0f, 10000.0f))
@@ -366,7 +366,7 @@ static void copy_device_to_protocol(const FgHapticDevice *device, FgProtocolDevi
 	protocol_device->rumble_gain = device->rumble_gain;
 	protocol_device->friction = device->friction;
 	protocol_device->damping = device->damping;
-	protocol_device->shaker_direction = device->shaker_dir;
+	protocol_device->shaker_direction = (float)device->shaker_dir / 100.0f;
 	protocol_device->shaker_period = device->shaker_period;
 	protocol_device->rumble_mode = device->rumble_mode;
 	protocol_device->stick_mode = device->stick_mode;
@@ -388,7 +388,7 @@ static void copy_protocol_config_to_device(const FgProtocolDevice *protocol_devi
 	device->rumble_gain = protocol_device->rumble_gain;
 	device->friction = protocol_device->friction;
 	device->damping = protocol_device->damping;
-	device->shaker_dir = protocol_device->shaker_direction;
+	device->shaker_dir = (unsigned short)(protocol_device->shaker_direction * 100.0f + 0.5f);
 	device->shaker_period = protocol_device->shaker_period;
 	device->rumble_mode = protocol_device->rumble_mode;
 	device->stick_mode = protocol_device->stick_mode;
