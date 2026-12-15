@@ -47,6 +47,8 @@ int main(int argc, char **argv)
 	Uint32 fgfs_address;
 	bool start_effects = true;
 	bool old_reconf = false;
+	bool connected = false;
+	bool has_connected = false;
 	int reconf_request = false;
 	time_t disco_timeout = 0;	// Timeout counter for disconnection
 	int exit_code = EXIT_FAILURE;
@@ -98,57 +100,66 @@ int main(int argc, char **argv)
 		goto cleanup;
 	}
 
+	if (!fg_haptic_controller_init(&controller, (size_t)haptic_devices.count)) {
+		fprintf(stderr, "Could not allocate haptic controller state\n");
+		goto cleanup;
+	}
+
+
 	// Initialize network
 	if (fg_network_init(network) < 0) {
 		printf("Could not initialize network: %s\n", SDLNet_GetError());
 		goto cleanup;
 	}
 
-	// Wait for a connection from flightgear generic io
+	// Wait for a connection from FlightGear generic I/O
 	printf("\n\nWaiting for flightgear generic IO at port %d, please run Flight Gear now!\n", DFLTPORT + 1);
 	if (fg_network_open_udp(network, DFLTPORT + 1) < 0) {
 		printf("Failed to create UDP server!\n");
 		goto cleanup;
 	}
 
-	fgfs_address = fg_network_wait_for_peer(network, FG_NETWORK_CONNECT_TIMEOUT_SECONDS, &quit);
-	if(!fgfs_address) {
-		if (!quit)
-			printf("Could not determine fgfs address!\n");
-		else
-			exit_code = EXIT_SUCCESS;
-		goto cleanup;
-	}
-	printf("Got connection, sending haptic details through telnet\n");
-	printf("Host: %d.%d.%d.%d Port: %d\n", fgfs_address & 0xFF, (fgfs_address >> 8) & 0xFF,
-		(fgfs_address >> 16) & 0xFF, (fgfs_address >> 24) & 0xFF, DFLTPORT);
-
-	// Connect to flightgear using telnet
-	if (fg_network_connect_tcp(network, fgfs_address, DFLTPORT) < 0) {
-		printf("Could not connect to flightgear with telnet!\n");
-		goto cleanup;
-	}
-
-	// Switch to data mode
-	fg_network_sendf(network, "data");
-
-	// send the devices to flightgear
-	if (fg_protocol_send_haptic_devices(network, &haptic_devices) < 0)
-		goto cleanup;
-
-	if (!fg_haptic_controller_init(&controller, (size_t)haptic_devices.count)) {
-		fprintf(stderr, "Could not allocate haptic controller state\n");
-		goto cleanup;
-	}
-
-	printf("Running...\n");
 	exit_code = EXIT_SUCCESS;
+
 
 	// Main loop
 
-	disco_timeout = time(NULL);
-	while (!quit && !network->tcp_disconnected)
+	while (!quit)
 	{
+		if (!connected) {
+			fgfs_address = fg_network_wait_for_peer(network,
+					FG_NETWORK_CONNECT_TIMEOUT_SECONDS, &quit);
+			if (quit)
+				break;
+			if (!fgfs_address)
+				continue;
+
+			printf("Got connection, sending haptic details through telnet\n");
+			printf("Host: %d.%d.%d.%d Port: %d\n", fgfs_address & 0xFF,
+			       (fgfs_address >> 8) & 0xFF, (fgfs_address >> 16) & 0xFF,
+			       (fgfs_address >> 24) & 0xFF, DFLTPORT);
+
+			if (fg_network_connect_tcp(network, fgfs_address, DFLTPORT) < 0) {
+				printf("Could not connect to flightgear with telnet!\n");
+				exit_code = EXIT_FAILURE;
+				break;
+			}
+			if (fg_network_sendf(network, "data") < 0 ||
+			    fg_protocol_send_haptic_devices(network, &haptic_devices) < 0) {
+				exit_code = EXIT_FAILURE;
+				break;
+			}
+
+			connected = true;
+			start_effects = true;
+			disco_timeout = time(NULL);
+			if (has_connected)
+				printf("Reconnected!\n");
+			else
+				printf("Running...\n");
+			has_connected = true;
+		}
+
 		dt = runtime;
 		runtime = SDL_GetTicks();	// Run time in ms
 		dt = runtime - dt;
@@ -192,50 +203,16 @@ int main(int argc, char **argv)
 
 			disco_timeout = time(NULL);	// Reset disconnection timeout
 		}
-		if (network->tcp_disconnected)
-			break;
-
-		if((time(NULL) - disco_timeout) > DISCONNECT_TIMEOUT) {
-			// No data for a while, assume fgfs is closed and wait for new connection
+		if (network->tcp_disconnected ||
+		    (time(NULL) - disco_timeout) > DISCONNECT_TIMEOUT) {
+			// No data for a while or a closed TCP socket: wait for a new connection.
 			printf("FlightGear disconnected! Waiting for reconnection...\n");
 			fg_network_disconnect_tcp(network);
 
 			// Stop all effects from playing
 			fg_haptic_devices_stop_all(&haptic_devices);
-
-			while (!quit) {
-				fgfs_address = fg_network_wait_for_peer(network, FG_NETWORK_CONNECT_TIMEOUT_SECONDS, &quit);
-				if (fgfs_address || quit) break;
-			}
-			if (quit)
-				break;
-
-			printf("Got connection, sending haptic details through telnet\n");
-			printf("Host: %d.%d.%d.%d Port: %d\n", fgfs_address & 0xFF, (fgfs_address >> 8) & 0xFF,
-					(fgfs_address >> 16) & 0xFF, (fgfs_address >> 24) & 0xFF, DFLTPORT);
-
-			// Connect to flightgear using telnet
-			if (fg_network_connect_tcp(network, fgfs_address, DFLTPORT) < 0) {
-				printf("Could not connect to flightgear with telnet!\n");
-				exit_code = EXIT_FAILURE;
-				break;
-			}
-			// Switch to data mode
-			fg_network_sendf(network, "data");
-
-			// send the devices to flightgear
-			if (fg_protocol_send_haptic_devices(network, &haptic_devices) < 0) {
-				exit_code = EXIT_FAILURE;
-				break;
-			}
-			start_effects = true;
-			if (network->tcp_disconnected) {
-				exit_code = EXIT_FAILURE;
-				break;
-			}
-
-			printf("Reconnected!\n");
-			disco_timeout = time(NULL);
+			connected = false;
+			continue;
 		}
 
 		SDL_Delay(10);
