@@ -36,6 +36,8 @@ int fg_protocol_parse_input(const char *payload, FgInputFrame *frame)
 			     &parsed.stick_alt[0], &parsed.stick_alt[1], &parsed.stick_alt[2],
 			     &parsed.trim[0], &parsed.trim[1], &parsed.trim[2],
 			     &parsed.shaker_trigger, &parsed.rumble_period);
+	// DEBUG
+	printf("> %s (%d)\n", payload, fields_read);
 	if (fields_read != 15 || parsed.reconfigure < 0 || parsed.reconfigure > 2)
 		return FG_PROTOCOL_ERROR;
 
