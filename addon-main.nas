@@ -7,7 +7,9 @@ var main = func(addon) {
     io.load_nasal(addon.basePath ~ "/Nasal/force_feedback.nas");
     #setlistener("/sim/signals/nasal-dir-initialized", force_feedback.force_feedback_main_init);
 
-    var protocol_path = addon.basePath ~ "/Protocol/ff-protocol";
+    #var protocol_path = addon.basePath ~ "/Protocol/ff-protocol";  # TODO: This does not work in FG 2024.1
+    var protocol_path = "ff-protocol"; # The XML file needs to be copied by hand :(
+
 
     # Start the generic I/O channel with the packaged ff-protocol.xml
     var ok = fgcommand("add-io-channel", props.Node.new({
