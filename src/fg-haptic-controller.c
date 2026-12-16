@@ -311,6 +311,9 @@ void fg_haptic_controller_test_effects(FgHapticDevices *devices,
 				items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.left_coeff[2] = strength;
 				items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.right_coeff[2] = strength;
 
+				items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.center[0] = center_x;
+				items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.center[1] = center_y;
+
 				fg_haptic_controller_reload_effect(&items[i], &items[i].effect[FG_HAPTIC_EFFECT_SPRING], &items[i].effectId[FG_HAPTIC_EFFECT_SPRING], first_start);
 
 				SDL_Delay(200);
