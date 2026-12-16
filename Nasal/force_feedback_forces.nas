@@ -6,7 +6,11 @@ var force_feedback_forces = {
 
   getprop_or_default: func(path, default_value) {
     var value = getprop(path);
-    if(value != nil) return value;
+    if(value != nil) {
+      if(debug.isnan(value))
+        return default_value;
+      return value;
+    }
 
     if(me.state.missing_property_warnings[path] == nil) {
       me.state.missing_property_warnings[path] = 1;
