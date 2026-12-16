@@ -1,28 +1,26 @@
-<?xml version="1.0"?>
-
+<?xml version="1.0" encoding="UTF-8"?>
 <PropertyList>
   <name>force-feedback-aircraft</name>
   <dialog-name>force-feedback-aircraft</dialog-name>
-
-  <!-- <padding>20</padding> -->
+<!-- <padding>20</padding> -->
   <layout>vbox</layout>
-
-  <!-- Dialog header -->
+<!-- Dialog header -->
   <group>
     <layout>hbox</layout>
-    <empty><stretch>1</stretch></empty>
-
+    <empty>
+      <stretch>1</stretch>
+    </empty>
     <text>
       <label>Force-feedback aircraft setup</label>
     </text>
-
-    <empty><stretch>1</stretch></empty>
-
-    <!-- Close button -->
+    <empty>
+      <stretch>1</stretch>
+    </empty>
+<!-- Close button -->
     <button>
       <pref-width>16</pref-width>
       <pref-height>16</pref-height>
-      <legend></legend>
+      <legend/>
       <keynum>27</keynum>
       <border>2</border>
       <binding>
@@ -30,13 +28,35 @@
       </binding>
     </button>
   </group>
-
-  <hrule><stretch>1</stretch></hrule>
-
+  <group>
+    <layout>hbox</layout>
+    <halign>fill</halign>
+    <empty>
+      <halign>fill</halign>
+      <valign>fill</valign>
+      <stretch>1</stretch>
+    </empty>
+    <text>
+      <label>New label</label>
+      <halign>fill</halign>
+      <valign>fill</valign>
+      <property>/sim/aircraft-id</property>
+    </text>
+    <empty>
+      <halign>fill</halign>
+      <valign>fill</valign>
+      <stretch>1</stretch>
+    </empty>
+  </group>
+  <hrule>
+    <stretch>1</stretch>
+  </hrule>
   <group>
     <name>aileron-prop-gain</name>
     <layout>hbox</layout>
-    <text><label>Aileron gain</label></text>
+    <text>
+      <label>Aileron gain</label>
+    </text>
     <slider>
       <name>aileron-gain</name>
       <property>/haptic/aircraft-setup/aileron-gain</property>
@@ -58,7 +78,9 @@
   <group>
     <name>aileron-prop-defl</name>
     <layout>hbox</layout>
-    <text><label>Aileron max deflection</label></text>
+    <text>
+      <label>Aileron max deflection</label>
+    </text>
     <slider>
       <name>aileron-max-defl</name>
       <property>/haptic/aircraft-setup/aileron-max-deflection-deg</property>
@@ -80,7 +102,9 @@
   <group>
     <name>elevator-prop-gain</name>
     <layout>hbox</layout>
-    <text><label>Elevator gain</label></text>
+    <text>
+      <label>Elevator gain</label>
+    </text>
     <slider>
       <name>elevator-gain</name>
       <property>/haptic/aircraft-setup/elevator-gain</property>
@@ -102,7 +126,9 @@
   <group>
     <name>elevator-prop-defl</name>
     <layout>hbox</layout>
-    <text><label>Elevator max deflection</label></text>
+    <text>
+      <label>Elevator max deflection</label>
+    </text>
     <slider>
       <name>elevator-max-defl</name>
       <property>/haptic/aircraft-setup/elevator-max-deflection-deg</property>
@@ -124,7 +150,9 @@
   <group>
     <name>elevator-prop-gforce</name>
     <layout>hbox</layout>
-    <text><label>Elevator g-force gain</label></text>
+    <text>
+      <label>Elevator g-force gain</label>
+    </text>
     <slider>
       <name>elevator-gf-gain</name>
       <property>/haptic/aircraft-setup/g-force-gain</property>
@@ -146,7 +174,9 @@
   <group>
     <name>rudder-prop-gain</name>
     <layout>hbox</layout>
-    <text><label>Rudder gain</label></text>
+    <text>
+      <label>Rudder gain</label>
+    </text>
     <slider>
       <name>rudder-gain</name>
       <property>/haptic/aircraft-setup/rudder-gain</property>
@@ -168,7 +198,9 @@
   <group>
     <name>rudder-prop-defl</name>
     <layout>hbox</layout>
-    <text><label>Rudder max deflection</label></text>
+    <text>
+      <label>Rudder max deflection</label>
+    </text>
     <slider>
       <name>rudder-max-defl</name>
       <property>/haptic/aircraft-setup/rudder-max-deflection-deg</property>
@@ -187,11 +219,15 @@
       <live>true</live>
     </text>
   </group>
-
+  <hrule>
+    <stretch>1</stretch>
+  </hrule>
   <group>
     <name>stall-prop</name>
     <layout>hbox</layout>
-    <text><label>Stall AoA</label></text>
+    <text>
+      <label>Stall AoA</label>
+    </text>
     <slider>
       <name>stall-aoa</name>
       <property>/haptic/aircraft-setup/stall-AoA</property>
@@ -210,11 +246,30 @@
       <live>true</live>
     </text>
   </group>
-
+  <hrule>
+    <stretch>1</stretch>
+  </hrule>
+  <group>
+    <name>shadow-angle-prop</name>
+    <layout>hbox</layout>
+    <checkbox>
+      <halign>fill</halign>
+      <valign>fill</valign>
+      <property>/haptic/aircraft-setup/wing-shadow-enabled</property>
+    </checkbox>
+    <text>
+      <label>Wing shadow enabled</label>
+      <halign>fill</halign>
+      <valign>fill</valign>
+      <stretch>1</stretch>
+    </text>
+  </group>
   <group>
     <name>shadow-aoa-prop</name>
     <layout>hbox</layout>
-    <text><label>Wing shadow AoA</label></text>
+    <text>
+      <label>Wing shadow AoA</label>
+    </text>
     <slider>
       <name>shadow-aoa</name>
       <property>/haptic/aircraft-setup/wing-shadow-AoA</property>
@@ -236,7 +291,9 @@
   <group>
     <name>shadow-angle-prop</name>
     <layout>hbox</layout>
-    <text><label>Wing shadow angle</label></text>
+    <text>
+      <label>Wing shadow angle</label>
+    </text>
     <slider>
       <name>shadow-angle</name>
       <property>/haptic/aircraft-setup/wing-shadow-angle-deg</property>
@@ -255,12 +312,56 @@
       <live>true</live>
     </text>
   </group>
-
-
+  <group>
+    <layout>hbox</layout>
+    <halign>fill</halign>
+    <text>
+      <label>Wing shadow depth</label>
+      <halign>fill</halign>
+      <valign>fill</valign>
+    </text>
+    <slider>
+      <halign>fill</halign>
+      <valign>fill</valign>
+      <property>/haptic/aircraft-setup/wing-shadow-depth</property>
+      <binding>
+        <command>dialog-apply</command>
+      </binding>
+    </slider>
+    <text>
+      <label>0.00</label>
+      <halign>fill</halign>
+      <valign>fill</valign>
+      <stretch>1</stretch>
+      <property>/haptic/aircraft-setup/wing-shadow-depth</property>
+      <format>%-0.0f</format>
+      <live>true</live>
+    </text>
+  </group>
+  <hrule>
+    <stretch>1</stretch>
+  </hrule>
+  <group>
+    <name>shadow-angle-prop</name>
+    <layout>hbox</layout>
+    <checkbox>
+      <halign>fill</halign>
+      <valign>fill</valign>
+      <property>/haptic/aircraft-setup/stick-shaker-enabled</property>
+    </checkbox>
+    <text>
+      <label>Stick shaker enabled</label>
+      <halign>fill</halign>
+      <valign>fill</valign>
+      <stretch>1</stretch>
+    </text>
+  </group>
   <group>
     <name>shaker-aoa-prop</name>
     <layout>hbox</layout>
-    <text><label>Stick shaker AoA</label></text>
+    <text>
+      <label>Stick shaker AoA</label>
+    </text>
     <slider>
       <name>stick-shaker-aoa</name>
       <property>/haptic/aircraft-setup/stick-shaker-AoA</property>
@@ -282,7 +383,9 @@
   <group>
     <name>shaker-speed-prop</name>
     <layout>hbox</layout>
-    <text><label>Stick shaker speed limit</label></text>
+    <text>
+      <label>Stick shaker min speed limit</label>
+    </text>
     <slider>
       <name>stick-shaker-aoa</name>
       <property>/haptic/aircraft-setup/stick-shaker-airspeed</property>
@@ -301,15 +404,82 @@
       <live>true</live>
     </text>
   </group>
-
-
+  <hrule>
+    <stretch>1</stretch>
+  </hrule>
+  <group>
+    <name>pusher-prop</name>
+    <layout>hbox</layout>
+    <checkbox>
+      <halign>fill</halign>
+      <valign>fill</valign>
+      <property>/haptic/aircraft-setup/pusher-enabled</property>
+    </checkbox>
+    <text>
+      <label>Stick pusher enabled</label>
+      <halign>fill</halign>
+      <valign>fill</valign>
+      <stretch>1</stretch>
+    </text>
+  </group>
+  <group>
+    <name>pusher-aoa-prop</name>
+    <layout>hbox</layout>
+    <text>
+      <label>Stick pusher AoA</label>
+    </text>
+    <slider>
+      <name>stick-shaker-aoa</name>
+      <property>/haptic/aircraft-setup/pusher-start-AoA</property>
+      <min>0</min>
+      <max>90</max>
+      <step>0.1</step>
+      <binding>
+        <command>dialog-apply</command>
+      </binding>
+      <live>true</live>
+    </slider>
+    <text>
+      <label>0.00</label>
+      <property>/haptic/aircraft-setup/pusher-start-AoA</property>
+      <format>%-0.1f</format>
+      <live>true</live>
+    </text>
+  </group>
+  <group>
+    <name>pusher-working-angle-prop</name>
+    <layout>hbox</layout>
+    <text>
+      <label>Stick pusher working angle</label>
+    </text>
+    <slider>
+      <name>pusher-working-angle</name>
+      <property>/haptic/aircraft-setup/pusher-working-angle-deg</property>
+      <min>0</min>
+      <max>200</max>
+      <step>1</step>
+      <binding>
+        <command>dialog-apply</command>
+      </binding>
+      <live>true</live>
+    </slider>
+    <text>
+      <label>0.00</label>
+      <property>/haptic/aircraft-setup/pusher-working-angle-deg</property>
+      <format>%-0.0f</format>
+      <live>true</live>
+    </text>
+  </group>
+  <hrule>
+    <stretch>1</stretch>
+  </hrule>
   <group>
     <name>buttons</name>
     <layout>hbox</layout>
-
-    <empty><stretch>1</stretch></empty>
-
-    <!-- Apply button -->
+    <empty>
+      <stretch>1</stretch>
+    </empty>
+<!-- Apply button -->
     <button>
       <legend>Apply</legend>
       <binding>
@@ -317,8 +487,7 @@
         <script>force_feedback.update_aircraft_setup();</script>
       </binding>
     </button>
-
-    <!-- Save button -->
+<!-- Save button -->
     <button>
       <legend>Save aircraft</legend>
       <binding>
@@ -326,8 +495,7 @@
         <script>force_feedback.save_config_aircraft();</script>
       </binding>
     </button>
-
-    <!-- Close button -->
+<!-- Close button -->
     <button>
       <legend>Close</legend>
       <binding>
@@ -335,6 +503,4 @@
       </binding>
     </button>
   </group>
-
-
 </PropertyList>
