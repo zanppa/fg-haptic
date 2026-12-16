@@ -60,13 +60,16 @@ var force_feedback_forces = {
     elevator_base_force = elevator_base_force * (1 - stall_coeff);
     aileron_base_force = aileron_base_force * (1 - stall_coeff);
 
-    if(config.wing_shadow_AoA != nil and config.wing_shadow_angle != nil and
+    if(config.wing_shadow_enabled and
+       config.wing_shadow_AoA and config.wing_shadow_angle and config.wing_shadow_depth != nil
        AoA > config.wing_shadow_AoA and
        AoA < config.wing_shadow_AoA + config.wing_shadow_angle) {
       var shadow = (AoA - config.wing_shadow_AoA -
                    0.5 * config.wing_shadow_angle) /
                   (config.wing_shadow_angle * 0.5);
       shadow = math.clamp(shadow * shadow, 0.0, 1.0);
+      var depth = math.clamp(config.wing_shadow_depth, 0.0, 1.0);
+      shadow = (1.0 - depth) + shadow * depth;
       elevator_base_force = elevator_base_force * shadow;
     }
 
@@ -91,7 +94,8 @@ var force_feedback_forces = {
     elevator_force = elevator_force + config.g_force_gain * g_force;
     var rudder_force = rudder_base_force * math.sin(rudder_angle);
 
-    if(config.pusher_start_AoA != nil and config.pusher_start_AoA > 0 and
+    if(config.pusher_enabled and 
+       config.pusher_start_AoA != nil and config.pusher_start_AoA > 0 and
        config.pusher_working_angle != nil and config.pusher_working_angle > 0.1 and
        AoA > config.pusher_start_AoA) {
       var pusher_add = (AoA - config.pusher_start_AoA) /
@@ -127,7 +131,8 @@ var force_feedback_forces = {
     axis_z = stick_force_path.getNode("trim-rudder", 1);
     if(axis_z != nil) axis_z.setValue(rudder_trim);
 
-    if(AoA > config.stick_shaker_AoA and airspeed > config.stick_shaker_airspeed)
+    if(config.stick_shaker_enabled and
+       AoA > config.stick_shaker_AoA and airspeed > config.stick_shaker_airspeed)
       setprop("/haptic/stick-shaker/trigger", 1);
     else
       setprop("/haptic/stick-shaker/trigger", 0);

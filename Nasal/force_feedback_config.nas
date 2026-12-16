@@ -9,10 +9,14 @@ var force_feedback_config = {
     rudder_gain: 3.0,
     slip_gain: 1.0,
     stall_AoA: 22.0*0.01745329,
+    pusher_enabled: 0,
     pusher_start_AoA: 900.0*0.01745329,
     pusher_working_angle: 900.0*0.01745329,
+    wing_shadow_enabled: 0,
     wing_shadow_AoA: 900.0*0.01745329,
     wing_shadow_angle: 900.0*0.01745329,
+    wing_shadow_depth: 0.5,
+    stick_shaker_enabled: 0,
     stick_shaker_AoA: 17.0*0.01745329,
     stick_shaker_airspeed: 10.0
   },
@@ -56,18 +60,29 @@ var force_feedback_config = {
     state.stall_AoA =
       me.getprop_or_default("/haptic/aircraft-setup/stall-AoA",
                             state.stall_AoA / 0.01745329)*0.01745329;
+
+    state.pusher_enabled =
+      me.getprop_or_default("/haptic/aircraft-setup/pusher-enabled", 0);
     state.pusher_start_AoA =
       me.getprop_or_default("/haptic/aircraft-setup/pusher-start-AoA",
                             state.pusher_start_AoA / 0.01745329)*0.01745329;
     state.pusher_working_angle =
       me.getprop_or_default("/haptic/aircraft-setup/pusher-working-angle-deg",
                             state.pusher_working_angle / 0.01745329)*0.01745329;
+
+    state.wing_shadow_enabled =
+      me.getprop_or_default("/haptic/aircraft-setup/wing-shadow-enabled", 0);
     state.wing_shadow_AoA =
       me.getprop_or_default("/haptic/aircraft-setup/wing-shadow-AoA",
                             state.wing_shadow_AoA / 0.01745329)*0.01745329;
     state.wing_shadow_angle =
       me.getprop_or_default("/haptic/aircraft-setup/wing-shadow-angle-deg",
                             state.wing_shadow_angle / 0.01745329)*0.01745329;
+    state.wing_shadow_depth =
+      me.getprop_or_default("/haptic/aircraft-setup/wing-shadow-depth", state.wing_shadow_depth);
+
+    state.stick_shaker_enabled =
+      me.getprop_or_default("/haptic/aircraft-setup/stick-shaker-enabled", 0);
     state.stick_shaker_AoA =
       me.getprop_or_default("/haptic/aircraft-setup/stick-shaker-AoA",
                             state.stick_shaker_AoA / 0.01745329)*0.01745329;
@@ -88,10 +103,14 @@ var force_feedback_config = {
       rudder_gain: state.rudder_gain,
       slip_gain: state.slip_gain,
       stall_AoA: state.stall_AoA,
+      pusher_enabled: state.pusher_enabled,
       pusher_start_AoA: state.pusher_start_AoA,
       pusher_working_angle: state.pusher_working_angle,
+      wing_shadow_enabled: state.wing_shadow_enabled,
       wing_shadow_AoA: state.wing_shadow_AoA,
       wing_shadow_angle: state.wing_shadow_angle,
+      wing_shadow_depth: state.wing_shadow_depth,
+      stick_shaker_enabled: state.stick_shaker_enabled,
       stick_shaker_AoA: state.stick_shaker_AoA,
       stick_shaker_airspeed: state.stick_shaker_airspeed
     };
@@ -114,14 +133,18 @@ var force_feedback_config = {
 
     props.globals.initNode("/haptic/aircraft-setup/stall-AoA",
                            state.stall_AoA/0.01745329, "DOUBLE");
+    props.globals.initNode("/haptic/aircraft-setup/pusher-enabled", state.pusher_enabled, "BOOL");
     props.globals.initNode("/haptic/aircraft-setup/pusher-start-AoA",
                            state.pusher_start_AoA/0.01745329, "DOUBLE");
     props.globals.initNode("/haptic/aircraft-setup/pusher-working-angle-deg",
                            state.pusher_working_angle/0.01745329, "DOUBLE");
+    props.globals.initNode("/haptic/aircraft-setup/wing-shadow-enabled", state.wing_shadow_enabled, "BOOL");
     props.globals.initNode("/haptic/aircraft-setup/wing-shadow-AoA",
                            state.wing_shadow_AoA/0.01745329, "DOUBLE");
     props.globals.initNode("/haptic/aircraft-setup/wing-shadow-angle-deg",
                            state.wing_shadow_angle/0.01745329, "DOUBLE");
+    props.globals.initNode("/haptic/aircraft-setup/wing-shadow-depth", state.wing_shadow_depth, "DOUBLE");
+    props.globals.initNode("/haptic/aircraft-setup/stick-shaker-enabled", state.stick_shaker_enabled, "BOOL");
     props.globals.initNode("/haptic/aircraft-setup/stick-shaker-AoA",
                            state.stick_shaker_AoA/0.01745329, "DOUBLE");
     props.globals.initNode("/haptic/aircraft-setup/stick-shaker-airspeed",
@@ -244,14 +267,22 @@ var force_feedback_config = {
 
       value = aircraft_setup.getValue("stall-AoA");
       if(value != nil) haptic_node.setValue("aircraft-setup/stall-AoA", value);
+      value = aircraft_setup.getValue("pusher-enabled");
+      if(value != nil) haptic_node.setValue("aircraft-setup/pusher-enabled", value);
       value = aircraft_setup.getValue("pusher-start-AoA");
       if(value != nil) haptic_node.setValue("aircraft-setup/pusher-start-AoA", value);
       value = aircraft_setup.getValue("pusher-working-angle-deg");
       if(value != nil) haptic_node.setValue("aircraft-setup/pusher-working-angle-deg", value);
+      value = aircraft_setup.getValue("wing-shadow-enabled");
+      if(value != nil) haptic_node.setValue("aircraft-setup/wing-shadow-enabled", value);
       value = aircraft_setup.getValue("wing-shadow-AoA");
       if(value != nil) haptic_node.setValue("aircraft-setup/wing-shadow-AoA", value);
+      value = aircraft_setup.getValue("wing-shadow-depth");
+      if(value != nil) haptic_node.setValue("aircraft-setup/wing-shadow-depth", value);
       value = aircraft_setup.getValue("wing-shadow-angle-deg");
       if(value != nil) haptic_node.setValue("aircraft-setup/wing-shadow-angle-deg", value);
+      value = aircraft_setup.getValue("stick-shaker-enabled");
+      if(value != nil) haptic_node.setValue("aircraft-setup/stick-shaker-enabled", value);
       value = aircraft_setup.getValue("stick-shaker-AoA");
       if(value != nil) haptic_node.setValue("aircraft-setup/stick-shaker-AoA", value);
       value = aircraft_setup.getValue("stick-shaker-airspeed");
