@@ -3,6 +3,7 @@ io.include("force_feedback_config.nas");
 io.include("force_feedback_forces.nas");
 
 var storage_path = nil;
+var ff_menu_node = nil;
 
 var update_interval = 0.05;
 
@@ -15,6 +16,7 @@ var origAileronTrim = controls.aileronTrim;
 var origElevatorTrim = controls.elevatorTrim;
 var origRudderTrim = controls.rudderTrim;
 
+var main_init_listener = nil;
 var load_conf_listener = nil;
 var haptic_update_timer = nil;
 var fdm_init_listener = nil;
@@ -141,18 +143,18 @@ var force_feedback_main_init = func {
   props.globals.initNode("/haptic/reconfigure", 2, "INT");
 
   var menunode = props.globals.getNode("/sim/menubar/default");
-  menunode = menunode.addChild("menu", 0, 1);
-  menunode.initNode("enabled", 1, "BOOL");
-  menunode.initNode("name", "Force-feedback", "STRING");
+  ff_menu_node = menunode.addChild("menu", 0, 1);
+  ff_menu_node.initNode("enabled", 1, "BOOL");
+  ff_menu_node.initNode("name", "Force-feedback", "STRING");
 
-  var childnode = menunode.addChild("item", 0, 1);
+  var childnode = ff_menu_node.addChild("item", 0, 1);
   childnode.initNode("enabled", 1, "BOOL");
   childnode.initNode("name", "force-feedback", "STRING");
   childnode.initNode("label", "Force-feedback options", "STRING");
   childnode.initNode("binding/command", "dialog-show", "STRING");
   childnode.initNode("binding/dialog-name", "force-feedback", "STRING");
 
-  childnode = menunode.addChild("item", 0, 1);
+  childnode = ff_menu_node.addChild("item", 0, 1);
   childnode.initNode("enabled", 1, "BOOL");
   childnode.initNode("name", "force-feedback-aircraft", "STRING");
   childnode.initNode("label", "Force-feedback aircraft setup", "STRING");
@@ -168,4 +170,21 @@ var force_feedback_main_init = func {
     on_fdm_initialized();
 };
 
-setlistener("/sim/signals/nasal-dir-initialized", force_feedback_main_init, 1);
+var unload = func() {
+  ff_menu_node.remove();
+  ff_menu_node = nil;
+
+  if(main_init_listener) removelistener(main_init_listener);
+  main_init_listener = nil;
+  if(load_conf_listener) removelistener(load_conf_listener);
+  load_conf_listener = nil;
+  if(haptic_update_timer) {
+    haptic_update_timer.stop();
+    haptic_update_timer = nil;
+  }
+  if(fdm_init_listener) removelistener(fdm_init_listener);
+  fdm_init_listener = nil;
+};
+
+
+main_init_listener = setlistener("/sim/signals/nasal-dir-initialized", force_feedback_main_init, 1);

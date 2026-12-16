@@ -32,6 +32,8 @@ var main = func(addon) {
 
 
 var unload = func(addon) {
+    force_feedback.unload();
+
     # Clean up the I/O channels when the add-on is unloaded or FlightGear resets
     fgcommand("remove-io-channel", props.Node.new({
         "name": "force-feedback-channel"
