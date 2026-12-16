@@ -149,7 +149,7 @@ void fg_haptic_controller_calculate_device(FgHapticDevice *device,
 				continue;
 
 			device->effect[FG_HAPTIC_EFFECT_SPRING].condition.center[mapped_axis] =
-				(signed short)fg_haptic_controller_clamp(input->trim[axis] * 32767.0f,
+				(signed short)fg_haptic_controller_clamp(device->stick_invert[axis] * input->trim[axis] * 32767.0f,
 									-32760.0f, 32760.0f);
 			float coefficient = input->stick[axis] * device->stick_gain *
 				device->stick_invert[axis];
