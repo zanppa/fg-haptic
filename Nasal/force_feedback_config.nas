@@ -68,6 +68,11 @@ var force_feedback_config = {
     "enable-force-trim-elevator",
     "enable-force-trim-rudder"
   ],
+  storage_path: nil,
+
+  set_storage_path: func(path) {
+    me.storage_path = path;
+  },
 
   getprop_or_default: func(path, default_value) {
     var value = getprop(path);
@@ -265,7 +270,12 @@ var force_feedback_config = {
   },
 
   save_config_default: func {
-    var filename = getprop("/sim/fg-home") ~ "/Export/haptic-aircraft.xml";
+    if (me.storage_path == nil) {
+      gui.popupTip("Addon storage path is not available");
+      return;
+    }
+
+    var filename = me.storage_path ~ "/haptic-aircraft.xml";
     if(io.write_properties(path: filename, prop: "/haptic/aircraft-setup") != nil) {
       gui.popupTip("Default aircraft configuration saved successfully");
     } else {
@@ -279,7 +289,11 @@ var force_feedback_config = {
       gui.popupTip("Cannot save aircraft configuration: aircraft id is unavailable");
       return;
     }
-    var filename = getprop("/sim/fg-home") ~ "/Export/haptic-" ~ aircraft_id ~ ".xml";
+    if (me.storage_path == nil) {
+      gui.popupTip("Addon storage path is not available");
+      return;
+    }
+    var filename = me.storage_path ~ "/haptic-" ~ aircraft_id ~ ".xml";
     if(io.write_properties(path: filename, prop: "/haptic/aircraft-setup") != nil) {
       gui.popupTip("Aircraft configuration saved successfully");
     } else {
@@ -289,7 +303,13 @@ var force_feedback_config = {
 
   save_config_devices: func {
     me.merge_connected_device_configurations();
-    var filename = getprop("/sim/fg-home") ~ "/Export/haptic-devices.xml";
+
+    if (me.storage_path == nil) {
+      gui.popupTip("Addon storage path is not available");
+      return;
+    }
+
+    var filename = me.storage_path ~ "/haptic-devices.xml";
     if(io.write_properties(path: filename, prop: "/haptic/device-configurations") != nil) {
       gui.popupTip("Haptic device configuration saved successfully");
     } else {
@@ -298,7 +318,11 @@ var force_feedback_config = {
   },
 
   load_aircraft_setup_file: func(filename, notice = 1) {
-    var config_filename = getprop("/sim/fg-home") ~ "/Export/haptic-" ~ filename ~ ".xml";
+    if (me.storage_path == nil) {
+      gui.popupTip("Addon storage path is not available");
+      return;
+    }
+    var config_filename = me.storage_path ~ "/haptic-" ~ filename ~ ".xml";
     var config = io.read_properties(path: config_filename);
     if(config == nil) {
       if(notice == 1)
@@ -351,7 +375,11 @@ var force_feedback_config = {
   },
 
   load_config_devices: func(notice = 1) {
-    var config_filename = getprop("/sim/fg-home") ~ "/Export/haptic-devices.xml";
+    if (me.storage_path == nil) {
+      gui.popupTip("Addon storage path is not available");
+      return;
+    }
+    var config_filename = me.storage_path ~ "/haptic-devices.xml";
     var config = io.read_properties(path: config_filename);
     if(config == nil) {
       if(notice == 1)

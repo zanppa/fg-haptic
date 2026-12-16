@@ -1,10 +1,9 @@
-var unload = func(addon) {
-}
-
 var main = func(addon) {
-    
+    var storage = addon.createStorageDir();
+
     logprint(LOG_INFO, "FG-haptic addon initialized from path ", addon.basePath);
     io.load_nasal(addon.basePath ~ "/Nasal/force_feedback.nas");
+    force_feedback.set_storage_path(storage);
     #setlistener("/sim/signals/nasal-dir-initialized", force_feedback.force_feedback_main_init);
 
     #var protocol_path = addon.basePath ~ "/Protocol/ff-protocol";  # TODO: This does not work in FG 2024.1

@@ -2,6 +2,8 @@
 io.include("force_feedback_config.nas");
 io.include("force_feedback_forces.nas");
 
+var storage_path = nil;
+
 var update_interval = 0.05;
 
 var enable_force_trim_aileron = nil;
@@ -16,6 +18,11 @@ var origRudderTrim = controls.rudderTrim;
 var load_conf_listener = nil;
 var haptic_update_timer = nil;
 var fdm_init_listener = nil;
+
+var set_storage_path = func(path) {
+  storage_path = path;
+  force_feedback_config.set_storage_path(path);
+};
 
 var update_aircraft_setup = func {
   force_feedback_config.update_aircraft_setup();
