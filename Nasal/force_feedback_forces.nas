@@ -61,7 +61,7 @@ var force_feedback_forces = {
     aileron_base_force = aileron_base_force * (1 - stall_coeff);
 
     if(config.wing_shadow_enabled and
-       config.wing_shadow_AoA and config.wing_shadow_angle and config.wing_shadow_depth != nil
+       config.wing_shadow_AoA and config.wing_shadow_angle and config.wing_shadow_depth != nil and
        AoA > config.wing_shadow_AoA and
        AoA < config.wing_shadow_AoA + config.wing_shadow_angle) {
       var shadow = (AoA - config.wing_shadow_AoA -
