@@ -743,35 +743,19 @@
   <group>
     <layout>hbox</layout>
 	
-    <!-- Save buttons -->
+    <!-- Device configuration buttons -->
     <button>
-      <legend>Save aircraft</legend>
+      <legend>Save devices</legend>
       <binding>
         <command>nasal</command>
-        <script>applyChanges(); force_feedback.save_config_aircraft();</script>
+        <script>applyChanges(); force_feedback.save_config_devices();</script>
       </binding>
     </button>
     <button>
-      <legend>Save default</legend>
+      <legend>Load devices</legend>
       <binding>
         <command>nasal</command>
-        <script>applyChanges(); force_feedback.save_config_default();</script>
-      </binding>
-    </button>
-
-    <!-- Load buttons -->
-    <button>
-      <legend>Load aircraft</legend>
-      <binding>
-        <command>nasal</command>
-        <script>force_feedback.load_config_aircraft(); changeDevice();</script>
-      </binding>
-    </button>
-    <button>
-      <legend>Load default</legend>
-      <binding>
-        <command>nasal</command>
-        <script>force_feedback.load_config_default(); changeDevice();</script>
+        <script>if(force_feedback.load_config_devices()) { changeDevice(); reconfigure(); }</script>
       </binding>
     </button>
 

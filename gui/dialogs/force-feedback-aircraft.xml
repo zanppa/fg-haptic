@@ -487,12 +487,34 @@
         <script>force_feedback.update_aircraft_setup();</script>
       </binding>
     </button>
-<!-- Save button -->
+<!-- Default save/load buttons -->
+    <button>
+      <legend>Save default</legend>
+      <binding>
+        <command>nasal</command>
+        <script>force_feedback.update_aircraft_setup(); force_feedback.save_config_default();</script>
+      </binding>
+    </button>
+    <button>
+      <legend>Load default</legend>
+      <binding>
+        <command>nasal</command>
+        <script>force_feedback.load_config_default();</script>
+      </binding>
+    </button>
+<!-- Aircraft save/load buttons -->
     <button>
       <legend>Save aircraft</legend>
       <binding>
         <command>nasal</command>
-        <script>force_feedback.save_config_aircraft();</script>
+        <script>force_feedback.update_aircraft_setup(); force_feedback.save_config_aircraft();</script>
+      </binding>
+    </button>
+    <button>
+      <legend>Load aircraft</legend>
+      <binding>
+        <command>nasal</command>
+        <script>force_feedback.load_config_aircraft();</script>
       </binding>
     </button>
 <!-- Close button -->

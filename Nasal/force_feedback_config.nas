@@ -21,6 +21,53 @@ var force_feedback_config = {
     stick_shaker_airspeed: 10.0
   },
   missing_property_warnings: {},
+  aircraft_setup_properties: [
+    "aileron-max-deflection-deg",
+    "elevator-max-deflection-deg",
+    "rudder-max-deflection-deg",
+    "aileron-gain",
+    "elevator-gain",
+    "rudder-gain",
+    "g-force-gain",
+    "slip-gain",
+    "stall-AoA",
+    "pusher-enabled",
+    "pusher-start-AoA",
+    "pusher-working-angle-deg",
+    "wing-shadow-enabled",
+    "wing-shadow-AoA",
+    "wing-shadow-angle-deg",
+    "wing-shadow-depth",
+    "stick-shaker-enabled",
+    "stick-shaker-AoA",
+    "stick-shaker-airspeed"
+  ],
+  device_configuration_properties: [
+    "autocenter",
+    "gain",
+    "friction",
+    "damping",
+    "low-pass-filter",
+    "pilot/gain",
+    "pilot/x",
+    "pilot/y",
+    "pilot/z",
+    "stick-force/gain",
+    "stick-force/mode",
+    "stick-force/x",
+    "stick-force/y",
+    "stick-force/z",
+    "stick-shaker/gain",
+    "stick-shaker/direction",
+    "stick-shaker/period",
+    "ground-rumble/gain",
+    "ground-rumble/mode"
+  ],
+  device_global_properties: [
+    "enable-force-trim-aileron",
+    "enable-force-trim-elevator",
+    "enable-force-trim-rudder"
+  ],
 
   getprop_or_default: func(path, default_value) {
     var value = getprop(path);
@@ -151,28 +198,106 @@ var force_feedback_config = {
                            state.stick_shaker_airspeed, "DOUBLE");
   },
 
+  get_device_configurations: func {
+    return props.globals.getNode("/haptic/device-configurations", 1);
+  },
+
+  find_device_configuration: func(configurations, name) {
+    var configured_devices = configurations.getChildren("device");
+    forindex(var i; configured_devices) {
+      if(configured_devices[i].getValue("name") == name)
+        return configured_devices[i];
+    }
+    return nil;
+  },
+
+  copy_device_configuration: func(source, destination) {
+    foreach(var property; me.device_configuration_properties) {
+      var value = source.getValue(property);
+      if(value != nil) destination.setValue(property, value);
+    }
+  },
+
+  copy_device_global_properties: func(source, destination) {
+    foreach(var property; me.device_global_properties) {
+      var value = source.getValue(property);
+      if(value != nil) destination.setValue(property, value);
+    }
+  },
+
+  merge_connected_device_configurations: func {
+    var haptic_node = props.globals.getNode("/haptic", 1);
+    var configurations = me.get_device_configurations();
+    var devices = haptic_node.getChildren("device");
+
+    me.copy_device_global_properties(haptic_node, configurations);
+    forindex(var i; devices) {
+      var name_node = devices[i].getNode("name");
+      if(name_node == nil) continue;
+      var name = name_node.getValue();
+      if(name == nil or name == "") continue;
+
+      var configuration = me.find_device_configuration(configurations, name);
+      if(configuration == nil) {
+        configuration = configurations.addChild("device");
+        configuration.setValue("name", name);
+      }
+      me.copy_device_configuration(devices[i], configuration);
+    }
+  },
+
+  apply_device_configurations: func {
+    var haptic_node = props.globals.getNode("/haptic", 1);
+    var configurations = me.get_device_configurations();
+    var devices = haptic_node.getChildren("device");
+
+    me.copy_device_global_properties(configurations, haptic_node);
+    forindex(var i; devices) {
+      var name_node = devices[i].getNode("name");
+      if(name_node == nil) continue;
+      var name = name_node.getValue();
+      if(name == nil or name == "") continue;
+
+      var configuration = me.find_device_configuration(configurations, name);
+      if(configuration != nil)
+        me.copy_device_configuration(configuration, devices[i]);
+    }
+  },
+
   save_config_default: func {
-    var filename = getprop("/sim/fg-home") ~ "/Export/haptic-default.xml";
-    if(io.write_properties(path: filename, prop: "/haptic") != nil) {
-      gui.popupTip("Haptic default configuration saved succesfully");
+    var filename = getprop("/sim/fg-home") ~ "/Export/haptic-aircraft.xml";
+    if(io.write_properties(path: filename, prop: "/haptic/aircraft-setup") != nil) {
+      gui.popupTip("Default aircraft configuration saved successfully");
     } else {
       gui.popupTip("Error while saving configuration");
     }
   },
 
   save_config_aircraft: func {
-    var filename = getprop("/sim/fg-home") ~ "/Export/haptic-" ~
-                   getprop("/sim/aircraft-id") ~ ".xml";
-    if(io.write_properties(path: filename, prop: "/haptic") != nil) {
-      gui.popupTip("Haptic aircraft configuration saved succesfully");
+    var aircraft_id = getprop("/sim/aircraft-id");
+    if(aircraft_id == nil or aircraft_id == "") {
+      gui.popupTip("Cannot save aircraft configuration: aircraft id is unavailable");
+      return;
+    }
+    var filename = getprop("/sim/fg-home") ~ "/Export/haptic-" ~ aircraft_id ~ ".xml";
+    if(io.write_properties(path: filename, prop: "/haptic/aircraft-setup") != nil) {
+      gui.popupTip("Aircraft configuration saved successfully");
     } else {
       gui.popupTip("Error while saving configuration");
     }
   },
 
-  load_config_file: func(filename = "default", notice = 1) {
-    var value = nil;
-    var haptic_node = props.globals.getNode("/haptic");
+  save_config_devices: func {
+    me.merge_connected_device_configurations();
+    var filename = getprop("/sim/fg-home") ~ "/Export/haptic-devices.xml";
+    if(io.write_properties(path: filename, prop: "/haptic/device-configurations") != nil) {
+      gui.popupTip("Haptic device configuration saved successfully");
+    } else {
+      gui.popupTip("Error while saving device configuration");
+    }
+  },
+
+  load_aircraft_setup_file: func(filename, notice = 1) {
     var config_filename = getprop("/sim/fg-home") ~ "/Export/haptic-" ~ filename ~ ".xml";
     var config = io.read_properties(path: config_filename);
     if(config == nil) {
@@ -181,132 +306,82 @@ var force_feedback_config = {
       return 0;
     }
 
-    value = config.getValue("enable-force-trim-aileron");
-    if(value != nil) haptic_node.setValue("enable-force-trim-aileron", value);
-    value = config.getValue("enable-force-trim-elevator");
-    if(value != nil) haptic_node.setValue("enable-force-trim-elevator", value);
-    value = config.getValue("enable-force-trim-rudder");
-    if(value != nil) haptic_node.setValue("enable-force-trim-rudder", value);
-
-    var devices = haptic_node.getChildren("device");
-    var old_devices = config.getChildren("device");
-    forindex(var i; old_devices) {
-      var index = nil;
-      forindex(var j; devices) {
-        if(devices[j].getNode("name").getValue() ==
-           old_devices[i].getNode("name").getValue()) {
-          index = j;
-          break;
-        }
-      }
-      if(index == nil) continue;
-
-      value = old_devices[i].getValue("autocenter");
-      if(value != nil) devices[j].setValue("autocenter", value);
-      value = old_devices[i].getValue("gain");
-      if(value != nil) devices[j].setValue("gain", value);
-      value = old_devices[i].getValue("friction");
-      if(value != nil) devices[j].setValue("friction", value);
-      value = old_devices[i].getValue("damping");
-      if(value != nil) devices[j].setValue("damping", value);
-      value = old_devices[i].getValue("low-pass-filter");
-      if(value != nil) devices[j].setValue("low-pass-filter", value);
-
-      value = old_devices[i].getValue("pilot/gain");
-      if(value != nil) devices[j].setValue("pilot/gain", value);
-      value = old_devices[i].getValue("pilot/x");
-      if(value != nil) devices[j].setValue("pilot/x", value);
-      value = old_devices[i].getValue("pilot/y");
-      if(value != nil) devices[j].setValue("pilot/y", value);
-      value = old_devices[i].getValue("pilot/z");
-      if(value != nil) devices[j].setValue("pilot/z", value);
-
-      value = old_devices[i].getValue("stick-force/gain");
-      if(value != nil) devices[j].setValue("stick-force/gain", value);
-      value = old_devices[i].getValue("stick-force/mode");
-      if(value != nil) devices[j].setValue("stick-force/mode", value);
-      value = old_devices[i].getValue("stick-force/x");
-      if(value != nil) devices[j].setValue("stick-force/x", value);
-      value = old_devices[i].getValue("stick-force/y");
-      if(value != nil) devices[j].setValue("stick-force/y", value);
-      value = old_devices[i].getValue("stick-force/z");
-      if(value != nil) devices[j].setValue("stick-force/z", value);
-
-      value = old_devices[i].getValue("stick-shaker/gain");
-      if(value != nil) devices[j].setValue("stick-shaker/gain", value);
-      value = old_devices[i].getValue("stick-shaker/direction");
-      if(value != nil) devices[j].setValue("stick-shaker/direction", value);
-      value = old_devices[i].getValue("stick-shaker/period");
-      if(value != nil) devices[j].setValue("stick-shaker/period", value);
-
-      value = old_devices[i].getValue("ground-rumble/gain");
-      if(value != nil) devices[j].setValue("ground-rumble/gain", value);
-      value = old_devices[i].getValue("ground-rumble/mode");
-      if(value != nil) devices[j].setValue("ground-rumble/mode", value);
-    }
-
     var aircraft_setup = config.getNode("aircraft-setup");
-    if(aircraft_setup != nil) {
-      value = aircraft_setup.getValue("aileron-max-deflection-deg");
-      if(value != nil) haptic_node.setValue("aircraft-setup/aileron-max-deflection-deg", value);
-      value = aircraft_setup.getValue("elevator-max-deflection-deg");
-      if(value != nil) haptic_node.setValue("aircraft-setup/elevator-max-deflection-deg", value);
-      value = aircraft_setup.getValue("rudder-max-deflection-deg");
-      if(value != nil) haptic_node.setValue("aircraft-setup/rudder-max-deflection-deg", value);
-
-      value = aircraft_setup.getValue("aileron-gain");
-      if(value != nil) haptic_node.setValue("aircraft-setup/aileron-gain", value);
-      value = aircraft_setup.getValue("elevator-gain");
-      if(value != nil) haptic_node.setValue("aircraft-setup/elevator-gain", value);
-      value = aircraft_setup.getValue("rudder-gain");
-      if(value != nil) haptic_node.setValue("aircraft-setup/rudder-gain", value);
-      value = aircraft_setup.getValue("g-force-gain");
-      if(value != nil) haptic_node.setValue("aircraft-setup/g-force-gain", value);
-      value = aircraft_setup.getValue("slip-gain");
-      if(value != nil) haptic_node.setValue("aircraft-setup/slip-gain", value);
-
-      value = aircraft_setup.getValue("stall-AoA");
-      if(value != nil) haptic_node.setValue("aircraft-setup/stall-AoA", value);
-      value = aircraft_setup.getValue("pusher-enabled");
-      if(value != nil) haptic_node.setValue("aircraft-setup/pusher-enabled", value);
-      value = aircraft_setup.getValue("pusher-start-AoA");
-      if(value != nil) haptic_node.setValue("aircraft-setup/pusher-start-AoA", value);
-      value = aircraft_setup.getValue("pusher-working-angle-deg");
-      if(value != nil) haptic_node.setValue("aircraft-setup/pusher-working-angle-deg", value);
-      value = aircraft_setup.getValue("wing-shadow-enabled");
-      if(value != nil) haptic_node.setValue("aircraft-setup/wing-shadow-enabled", value);
-      value = aircraft_setup.getValue("wing-shadow-AoA");
-      if(value != nil) haptic_node.setValue("aircraft-setup/wing-shadow-AoA", value);
-      value = aircraft_setup.getValue("wing-shadow-depth");
-      if(value != nil) haptic_node.setValue("aircraft-setup/wing-shadow-depth", value);
-      value = aircraft_setup.getValue("wing-shadow-angle-deg");
-      if(value != nil) haptic_node.setValue("aircraft-setup/wing-shadow-angle-deg", value);
-      value = aircraft_setup.getValue("stick-shaker-enabled");
-      if(value != nil) haptic_node.setValue("aircraft-setup/stick-shaker-enabled", value);
-      value = aircraft_setup.getValue("stick-shaker-AoA");
-      if(value != nil) haptic_node.setValue("aircraft-setup/stick-shaker-AoA", value);
-      value = aircraft_setup.getValue("stick-shaker-airspeed");
-      if(value != nil) haptic_node.setValue("aircraft-setup/stick-shaker-airspeed", value);
-
-      me.update_aircraft_setup();
+    if(aircraft_setup == nil) aircraft_setup = config;
+    var haptic_node = props.globals.getNode("/haptic", 1);
+    foreach(var property; me.aircraft_setup_properties) {
+      var value = aircraft_setup.getValue(property);
+      if(value != nil) haptic_node.setValue("aircraft-setup/" ~ property, value);
     }
-
+    me.update_aircraft_setup();
     if(notice == 1)
-      gui.popupTip("Force-feedback configuration loaded");
+      gui.popupTip("Aircraft configuration loaded");
     return 1;
   },
 
+  load_config_file: func(filename = "aircraft", notice = 1) {
+    return me.load_aircraft_setup_file(filename, notice);
+  },
+
   load_config_default: func(notice = 1) {
-    return me.load_config_file("default", notice);
+    var loaded = me.load_aircraft_setup_file("aircraft", 0);
+    if(loaded == 0)
+      loaded = me.load_aircraft_setup_file("default", 0);
+    if(notice == 1) {
+      if(loaded > 0)
+        gui.popupTip("Default aircraft configuration loaded");
+      else
+        gui.popupTip("No default aircraft configuration could be loaded");
+    }
+    return loaded;
   },
 
   load_config_aircraft: func(notice = 1) {
-    return me.load_config_file(getprop("/sim/aircraft-id"), notice);
+    var loaded = me.load_config_default(0);
+    var aircraft_id = getprop("/sim/aircraft-id");
+    if(aircraft_id != nil and aircraft_id != "" and aircraft_id != "aircraft")
+      loaded = loaded + me.load_aircraft_setup_file(aircraft_id, 0);
+    if(notice == 1) {
+      if(loaded > 0)
+        gui.popupTip("Aircraft configuration loaded");
+      else
+        gui.popupTip("No aircraft configuration could be loaded");
+    }
+    return loaded;
+  },
+
+  load_config_devices: func(notice = 1) {
+    var config_filename = getprop("/sim/fg-home") ~ "/Export/haptic-devices.xml";
+    var config = io.read_properties(path: config_filename);
+    if(config == nil) {
+      if(notice == 1)
+        gui.popupTip("Could not load haptic device configuration: " ~ config_filename);
+      return 0;
+    }
+
+    var configurations = me.get_device_configurations();
+    configurations.removeChildren("device");
+    me.copy_device_global_properties(config, configurations);
+    var configured_devices = config.getChildren("device");
+    forindex(var i; configured_devices) {
+      var name_node = configured_devices[i].getNode("name");
+      if(name_node == nil) continue;
+      var name = name_node.getValue();
+      if(name == nil or name == "") continue;
+
+      var configuration = configurations.addChild("device");
+      configuration.setValue("name", name);
+      me.copy_device_configuration(configured_devices[i], configuration);
+    }
+    me.apply_device_configurations();
+    if(notice == 1)
+      gui.popupTip("Haptic device configuration loaded");
+    return 1;
   },
 
   load_config_all: func {
-    var success = me.load_config_default(0);
-    success = success + me.load_config_aircraft(0);
+    var success = me.load_config_aircraft(0);
+    success = success + me.load_config_devices(0);
     if(success == 0)
       gui.popupTip("Force feedback configuration could not be loaded");
     else

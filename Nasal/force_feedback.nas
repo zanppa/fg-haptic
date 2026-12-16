@@ -33,7 +33,11 @@ var save_config_aircraft = func {
   force_feedback_config.save_config_aircraft();
 };
 
-var load_config_file = func(filename = "default", notice = 1) {
+var save_config_devices = func {
+  force_feedback_config.save_config_devices();
+};
+
+var load_config_file = func(filename = "aircraft", notice = 1) {
   return force_feedback_config.load_config_file(filename, notice);
 };
 
@@ -43,6 +47,10 @@ var load_config_default = func(notice = 1) {
 
 var load_config_aircraft = func(notice = 1) {
   return force_feedback_config.load_config_aircraft(notice);
+};
+
+var load_config_devices = func(notice = 1) {
+  return force_feedback_config.load_config_devices(notice);
 };
 
 var load_config_all = func {
@@ -113,11 +121,12 @@ var force_feedback_main_init = func {
   props.globals.initNode("/haptic/stick-force/trim-rudder", 0.0, "DOUBLE");
   props.globals.initNode("/haptic/test-mode", 0, "BOOL");
 
+  force_feedback_config.load_config_devices(0);
   var devices_sent = props.globals.getValue("/haptic/devices-reconfigured");
   if(devices_sent == nil)
     props.globals.initNode("/haptic/devices-reconfigured", 0, "DOUBLE");
   else
-    force_feedback_config.load_config_default();
+    force_feedback_config.load_config_aircraft(0);
 
   if(load_conf_listener != nil) removelistener(load_conf_listener);
   load_conf_listener = setlistener("/haptic/devices-reconfigured",
