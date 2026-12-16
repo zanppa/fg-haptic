@@ -280,8 +280,10 @@ void fg_haptic_controller_test_effects(FgHapticDevices *devices,
 
 		if (items[i].effectId[FG_HAPTIC_EFFECT_SPRING] != -1) {
 			signed short strength = 0;
+            signed short center_x = 0;
+            signed short center_y = 0;
 
-			printf("Press [enter] to start spring test (10000 seconds).\n");
+			printf("Press [enter] to start spring test (10 seconds).\n");
 			getchar();
 			if (stop_requested && *stop_requested) break;
 
@@ -294,9 +296,13 @@ void fg_haptic_controller_test_effects(FgHapticDevices *devices,
 				if(dt < 3000) strength = 0;
 				else if(dt < 6000) strength = 32760;
 				else if(dt < 9000) strength = 16000;
-				else strength = 32760;
+				else {
+					strength = 32760;
+					center_x = (dt-9000) * 30 - 32760;
+					center_y = (dt-9000) * 10 - 3276;
+				}
 
-				printf("Coeff: %d\n", strength);
+				printf("Coeff: %d, X: %d, Y: %d\n", strength, center_x, center_y);
 
 				items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.left_coeff[0] = strength;
 				items[i].effect[FG_HAPTIC_EFFECT_SPRING].condition.right_coeff[0] = strength;
